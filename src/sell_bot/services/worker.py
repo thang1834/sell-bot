@@ -56,7 +56,6 @@ async def reconcile_all_shops(
                 cipher,
                 reservation_ttl_minutes=reservation_ttl_minutes,
                 payment_ttl_minutes=payment_ttl_minutes,
-                settings=settings,
             )
             expired = await service.expire_stale()
             stats["expired_intents"] += expired["expired_intents"]

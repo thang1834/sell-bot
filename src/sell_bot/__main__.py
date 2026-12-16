@@ -7,7 +7,7 @@ import asyncio
 import logging
 import sys
 
-from sell_bot.bot.app import build_fleet, run_polling, run_webhook
+from sell_bot.bot.app import build_fleet, build_http_app, run_polling, run_webhook
 from sell_bot.cache import create_redis
 from sell_bot.config import TelegramMode, get_settings
 from sell_bot.crypto import SecretCipher
@@ -87,13 +87,30 @@ async def _run() -> None:
                 settings=settings,
             )
         )
+        http_runner = None
         try:
             if settings.telegram_mode is TelegramMode.WEBHOOK:
                 await run_webhook(settings, fleet)
             else:
+                if settings.mini_app_base_url:
+                    from aiohttp import web
+
+                    http_runner = web.AppRunner(build_http_app(settings, fleet))
+                    await http_runner.setup()
+                    site = web.TCPSite(
+                        http_runner, settings.webhook_host, settings.webhook_port
+                    )
+                    await site.start()
+                    logger.info(
+                        "mini app/api http server on %s:%d",
+                        settings.webhook_host,
+                        settings.webhook_port,
+                    )
                 await run_polling(fleet)
         finally:
             worker.cancel()
+            if http_runner is not None:
+                await http_runner.cleanup()
     finally:
         await engine.dispose()
         await redis.aclose()

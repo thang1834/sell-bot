@@ -36,6 +36,7 @@ from sell_bot.security.roles import Role, resolve_actor
 from sell_bot.services.catalog import CatalogService, warranty_label
 from sell_bot.services.common import format_datetime_vn, format_money, utcnow
 from sell_bot.services.errors import DomainError
+from sell_bot.services.growth import GrowthService
 from sell_bot.services.notifications import ShopEvent, shop_member_telegram_ids
 from sell_bot.services.orders import CheckoutResult, OrderService, vietqr_url
 from sell_bot.services.platform import PlatformService
@@ -338,6 +339,7 @@ async def handle_variant(callback, shop_id, session_factory, cipher: SecretCiphe
         stock = (
             None if variant.delivery_kind == "manual" else await catalog.available_stock(variant_id)
         )
+        flash = await GrowthService(session, shop_id).active_flash_sale(variant_id)
         await session.commit()
     if stock is not None and stock <= 0:
         await callback.message.edit_text(
@@ -363,7 +365,10 @@ async def handle_variant(callback, shop_id, session_factory, cipher: SecretCiphe
     )
     text = (
         f"<b>{html.escape(product.name)}</b> — {html.escape(label)} "
-        f"{warranty_label(variant)}\n{format_money(variant.price_vnd)} · {delivery}\n"
+        f"{warranty_label(variant)}\n"
+        f"{format_money(flash.unit_price_vnd if flash else variant.price_vnd)}"
+        f"{' FLASH còn ' + str(flash.remaining_units) + ' suất' if flash else ''}"
+        f" · {delivery}\n"
         + translate("choose_qty", language)
     )
     await callback.message.edit_text(
@@ -394,8 +399,14 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
         variant = await catalog.get_variant(variant_id)
         product = await catalog.get_product(variant.product_id)
         balance = await WalletService(session, shop_id).balance(customer_id)
+        growth = GrowthService(session, shop_id)
+        flash = await growth.active_flash_sale(variant_id)
+        loyalty = await growth.loyalty_status(customer_id)
+        growth_config = await growth.config()
         await session.commit()
-    total = variant.price_vnd * qty
+    unit_price = flash.unit_price_vnd if flash else variant.price_vnd
+    total = unit_price * qty
+    total -= total * loyalty.discount_percent // 100
     nonce = secrets.token_hex(4)
     label = " ".join(p for p in [variant.duration_label, variant.label] if p)
     text = translate(
@@ -404,7 +415,7 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
         product=html.escape(product.name),
         variant=html.escape(label),
         qty=qty,
-        price=format_money(variant.price_vnd),
+        price=format_money(unit_price),
         total=format_money(total),
         balance=format_money(balance),
         after=format_money(balance - total),
@@ -413,6 +424,10 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
     if balance >= total:
         rows.append([(translate("btn_pay_wallet", language), f"buyw:{variant_id}:{qty}:{nonce}")])
     rows.append([(translate("btn_pay_qr", language), f"buyq:{variant_id}:{qty}:{nonce}")])
+    if growth_config.stars_enabled:
+        rows.append(
+            [(translate("btn_pay_stars", language), f"buystars:{variant_id}:{qty}:{nonce}")]
+        )
     rows.append([(translate("btn_promo", language), f"promo:ask:{variant_id}:{qty}")])
     rows.append(
         [

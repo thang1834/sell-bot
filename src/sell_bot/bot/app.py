@@ -22,12 +22,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sell_bot.bot.handlers import router
 from sell_bot.bot.handlers_phase1 import router as phase1_router
 from sell_bot.bot.handlers_phase2 import router as phase2_router
+from sell_bot.bot.handlers_phase3 import router as phase3_router
 from sell_bot.bot.middleware import RateLimitMiddleware, ShopContextMiddleware
 from sell_bot.cache import RateLimiter
 from sell_bot.config import Settings, TelegramMode
 from sell_bot.crypto import SecretCipher
 from sell_bot.db.repositories import PlatformRepository
 from sell_bot.payments.gas import GasPaymentAdapter
+from sell_bot.web.miniapp import register_web_routes
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,8 @@ class BotFleet:
     dispatcher: Dispatcher
     bots: list[Bot]
     bot_shop_map: dict[int, int | None]
+    session_factory: async_sessionmaker[AsyncSession] | None = None
+    cipher: SecretCipher | None = None
 
 
 def _make_bot(token: str) -> Bot:
@@ -74,20 +78,35 @@ async def build_fleet(
     dispatcher.update.outer_middleware(
         RateLimitMiddleware(RateLimiter(redis, settings.rate_limit_per_minute))
     )
+    dispatcher.include_router(phase3_router)
     dispatcher.include_router(phase2_router)
     dispatcher.include_router(phase1_router)
     dispatcher.include_router(router)
-    return BotFleet(dispatcher=dispatcher, bots=bots, bot_shop_map=bot_shop_map)
+    return BotFleet(
+        dispatcher=dispatcher,
+        bots=bots,
+        bot_shop_map=bot_shop_map,
+        session_factory=session_factory,
+        cipher=cipher,
+    )
 
 
 async def run_polling(fleet: BotFleet) -> None:
     await fleet.dispatcher.start_polling(*fleet.bots)
 
 
+def build_http_app(settings: Settings, fleet: BotFleet) -> web.Application:
+    """Mini App + public API routes; webhook handlers added in webhook mode."""
+    app = web.Application()
+    if fleet.session_factory is not None and fleet.cipher is not None:
+        register_web_routes(app, settings, fleet.session_factory, fleet.cipher)
+    return app
+
+
 def build_webhook_app(settings: Settings, fleet: BotFleet) -> web.Application:
     if settings.telegram_mode is not TelegramMode.WEBHOOK:
         raise ValueError("webhook app requires TELEGRAM_MODE=webhook")
-    app = web.Application()
+    app = build_http_app(settings, fleet)
     for bot in fleet.bots:
         handler = SimpleRequestHandler(
             dispatcher=fleet.dispatcher, bot=bot, secret_token=settings.webhook_secret

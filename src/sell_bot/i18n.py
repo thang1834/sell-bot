@@ -227,6 +227,56 @@ STRINGS.update(
     }
 )
 
+STRINGS.update(
+    {
+        "btn_pay_stars": {"vi": "Thanh toán Telegram Stars", "en": "Pay with Telegram Stars"},
+        "btn_miniapp": {"vi": "Mở cửa hàng Mini App", "en": "Open Mini App store"},
+        "referral_title": {
+            "vi": "Mã giới thiệu của bạn: <code>{code}</code>\nĐã giới thiệu: {count} khách\nHoa hồng đã nhận: {earned}",
+            "en": "Your referral code: <code>{code}</code>\nReferred: {count} customers\nCommission earned: {earned}",
+        },
+        "referral_linked": {
+            "vi": "Đã ghi nhận người giới thiệu. Mua hàng thành công sẽ tính hoa hồng cho họ.",
+            "en": "Referrer recorded. Their commission applies to your paid orders.",
+        },
+        "referral_disabled": {
+            "vi": "Shop chưa bật chương trình giới thiệu.",
+            "en": "This shop has not enabled referrals.",
+        },
+        "loyalty_title": {
+            "vi": "Hạng của bạn: {tier} (giảm {percent}%)\nTổng chi tiêu tại shop: {spent}",
+            "en": "Your tier: {tier} ({percent}% off)\nLifetime spend at this shop: {spent}",
+        },
+        "loyalty_next": {
+            "vi": "\nHạng tiếp theo {tier} ở mốc {min_spent}.",
+            "en": "\nNext tier {tier} at {min_spent}.",
+        },
+        "loyalty_none": {"vi": "Chưa có hạng", "en": "No tier yet"},
+        "flash_title": {"vi": "Flash sale đang chạy:", "en": "Live flash sales:"},
+        "flash_none": {
+            "vi": "Hiện không có flash sale nào.",
+            "en": "No flash sale is live right now.",
+        },
+        "flash_line": {
+            "vi": "Biến thể #{variant}: {price} · còn {remaining} suất · kết thúc {ends} (còn {minutes} phút)",
+            "en": "Variant #{variant}: {price} · {remaining} left · ends {ends} ({minutes} min left)",
+        },
+        "miniapp_unavailable": {
+            "vi": "Mini App chưa được cấu hình domain HTTPS cho shop này.",
+            "en": "The Mini App HTTPS domain is not configured yet.",
+        },
+        "stars_invoice_title": {"vi": "Đơn #{order}", "en": "Order #{order}"},
+        "stars_invoice_desc": {
+            "vi": "Thanh toán {stars} Telegram Stars cho đơn #{order}",
+            "en": "Pay {stars} Telegram Stars for order #{order}",
+        },
+        "stars_disabled": {
+            "vi": "Shop chưa bật thanh toán Telegram Stars.",
+            "en": "This shop has not enabled Telegram Stars payment.",
+        },
+    }
+)
+
 
 SUPPORTED_LANGUAGES = ("vi", "en")
 
