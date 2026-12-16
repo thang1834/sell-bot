@@ -291,6 +291,200 @@ class CatalogService:
         )
         return {int(variant_id): int(count) for variant_id, count in rows}
 
+    # -- Phase 2 shop administration (features 25-26) ------------------------
+
+    def _require_owner(self, actor: Actor) -> None:
+        if actor.shop_id != self._shop_id and actor.role is not Role.PLATFORM_ADMIN:
+            raise InvalidStateError("actor belongs to another shop")
+        actor.require(Role.SHOP_OWNER)
+
+    async def _audit(self, actor, action, target_type, target_id, detail=None):
+        await record_admin_action(
+            self._session,
+            actor,
+            action,
+            target_type=target_type,
+            target_id=str(target_id),
+            detail=detail or {},
+        )
+
+    async def update_category(
+        self, actor: Actor, category_id: int, *, name=None, sort_order=None, is_visible=None
+    ) -> Category:
+        self._require_owner(actor)
+        category = await self.get_category(category_id)
+        if name is not None:
+            if not name.strip():
+                raise InvalidStateError("category name is required")
+            category.name = name.strip()
+        if sort_order is not None:
+            category.sort_order = sort_order
+        if is_visible is not None:
+            category.is_visible = is_visible
+        await self._session.flush()
+        await self._audit(actor, "category_updated", "category", category.id)
+        return category
+
+    async def list_products_admin(self, category_id: int | None = None) -> list[Product]:
+        stmt = select(Product).where(Product.shop_id == self._shop_id)
+        if category_id is not None:
+            stmt = stmt.where(Product.category_id == category_id)
+        result = await self._session.execute(stmt.order_by(Product.sort_order, Product.id))
+        return list(result.scalars())
+
+    async def update_product(
+        self,
+        actor: Actor,
+        product_id: int,
+        *,
+        name=None,
+        description=None,
+        category_id=None,
+        sort_order=None,
+        is_visible=None,
+    ) -> Product:
+        self._require_owner(actor)
+        product = await self.get_product(product_id)
+        if category_id is not None:
+            await self.get_category(category_id)
+            product.category_id = category_id
+        if name is not None:
+            if not name.strip():
+                raise InvalidStateError("product name is required")
+            product.name = name.strip()
+        if description is not None:
+            product.description = description.strip()
+        if sort_order is not None:
+            product.sort_order = sort_order
+        if is_visible is not None:
+            product.is_visible = is_visible
+        await self._session.flush()
+        await self._audit(actor, "product_updated", "product", product.id)
+        return product
+
+    async def update_variant(
+        self,
+        actor: Actor,
+        variant_id: int,
+        *,
+        price_vnd=None,
+        label=None,
+        sort_order=None,
+        is_visible=None,
+        max_qty_per_order=None,
+        max_qty_per_customer=None,
+    ) -> Variant:
+        self._require_owner(actor)
+        variant = await self.get_variant(variant_id)
+        detail = {}
+        if price_vnd is not None:
+            if price_vnd < 0:
+                raise InvalidStateError("price cannot be negative")
+            detail = {"old_price_vnd": variant.price_vnd, "new_price_vnd": price_vnd}
+            variant.price_vnd = price_vnd
+        if label is not None:
+            variant.label = label.strip()
+        if sort_order is not None:
+            variant.sort_order = sort_order
+        if is_visible is not None:
+            variant.is_visible = is_visible
+        if max_qty_per_order is not None:
+            if max_qty_per_order <= 0:
+                raise InvalidStateError("max quantity per order must be positive")
+            variant.max_qty_per_order = max_qty_per_order
+        if max_qty_per_customer is not None:
+            if max_qty_per_customer <= 0:
+                raise InvalidStateError("max quantity per customer must be positive")
+            variant.max_qty_per_customer = max_qty_per_customer
+        await self._session.flush()
+        await self._audit(actor, "variant_updated", "variant", variant.id, detail)
+        return variant
+
+    async def stock_detail(self) -> list[dict]:
+        """Per-variant stock counts by status plus low-stock flag (feature 26)."""
+        await self.release_expired_reservations()
+        shop = await get_shop(self._session, self._shop_id)
+        variants = list(
+            (
+                await self._session.execute(
+                    select(Variant)
+                    .where(Variant.shop_id == self._shop_id)
+                    .order_by(Variant.product_id, Variant.sort_order, Variant.id)
+                )
+            ).scalars()
+        )
+        rows = await self._session.execute(
+            select(StockItem.variant_id, StockItem.status, func.count())
+            .where(StockItem.shop_id == self._shop_id)
+            .group_by(StockItem.variant_id, StockItem.status)
+        )
+        counts: dict[int, dict[str, int]] = {}
+        for variant_id, status, count in rows:
+            counts.setdefault(int(variant_id), {})[status] = int(count)
+        detail = []
+        for variant in variants:
+            by_status = counts.get(variant.id, {})
+            available = by_status.get("available", 0)
+            detail.append(
+                {
+                    "variant_id": variant.id,
+                    "product_id": variant.product_id,
+                    "label": variant.label,
+                    "delivery_kind": variant.delivery_kind,
+                    "available": available,
+                    "reserved": by_status.get("reserved", 0),
+                    "sold": by_status.get("sold", 0),
+                    "void": by_status.get("void", 0),
+                    "low_stock": variant.delivery_kind != "manual"
+                    and available <= shop.low_stock_threshold,
+                }
+            )
+        return detail
+
+    async def void_stock_item(
+        self, actor: Actor, stock_item_id: int, *, reason: str = ""
+    ) -> StockItem:
+        """Void an unsold faulty item; sold/reserved items are untouchable."""
+        self._require_owner(actor)
+        item = await self._session.scalar(
+            select(StockItem).where(
+                StockItem.shop_id == self._shop_id, StockItem.id == stock_item_id
+            )
+        )
+        if item is None:
+            raise NotFoundError("stock item not found")
+        result = await self._session.execute(
+            update(StockItem)
+            .where(
+                StockItem.id == item.id,
+                StockItem.shop_id == self._shop_id,
+                StockItem.status == "available",
+            )
+            .values(status="void", void_reason=reason.strip()[:300], voided_at=utcnow())
+        )
+        if not result.rowcount:
+            raise InvalidStateError("only available stock can be voided")
+        await self._session.refresh(item)
+        await self._audit(
+            actor, "stock_voided", "stock_item", item.id, {"reason": reason.strip()[:300]}
+        )
+        return item
+
+    async def list_stock_items(
+        self, variant_id: int, *, status: str = "available", limit: int = 20
+    ) -> list[StockItem]:
+        result = await self._session.execute(
+            select(StockItem)
+            .where(
+                StockItem.shop_id == self._shop_id,
+                StockItem.variant_id == variant_id,
+                StockItem.status == status,
+            )
+            .order_by(StockItem.id)
+            .limit(limit)
+        )
+        return list(result.scalars())
+
     # -- Storefront browsing -------------------------------------------------
 
     async def product_card(self, product_id: int) -> ProductCard:

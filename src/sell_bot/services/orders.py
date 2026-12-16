@@ -38,6 +38,7 @@ from sell_bot.services.catalog import CatalogService, warranty_expiry
 from sell_bot.services.common import aware, format_money, get_shop, require_shop_can_sell, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError, OutOfStockError
 from sell_bot.services.notifications import ShopEvent
+from sell_bot.services.promos import PromoService
 from sell_bot.services.wallet import WalletService
 
 RESERVATION_TTL_MINUTES = 15
@@ -91,6 +92,7 @@ class OrderService:
         self._payment_ttl = payment_ttl_minutes
         self._catalog = CatalogService(session, shop_id, cipher)
         self._wallet = WalletService(session, shop_id)
+        self._promos = PromoService(session, shop_id)
 
     # -- helpers -------------------------------------------------------------
 
@@ -127,12 +129,16 @@ class OrderService:
         qty: int,
         payment_method: str,
         idempotency_key: str,
+        discount_vnd: int = 0,
+        promo_code_id: int | None = None,
     ) -> Order:
         order = Order(
             shop_id=self._shop_id,
             customer_id=customer_id,
             status="pending_payment",
-            total_vnd=variant.price_vnd * qty,
+            total_vnd=max(0, variant.price_vnd * qty - discount_vnd),
+            discount_vnd=discount_vnd,
+            promo_code_id=promo_code_id,
             payment_method=payment_method,
             idempotency_key=idempotency_key,
         )
@@ -156,6 +162,43 @@ class OrderService:
     def _validate_qty(self, variant: Variant, qty: int) -> None:
         if qty <= 0 or qty > variant.max_qty_per_order:
             raise InvalidStateError(f"quantity must be between 1 and {variant.max_qty_per_order}")
+
+    async def _validate_customer_limit(
+        self, customer_id: int, variant: Variant, qty: int
+    ) -> None:
+        if not variant.max_qty_per_customer:
+            return
+        from sqlalchemy import func
+
+        bought = await self._session.scalar(
+            select(func.coalesce(func.sum(OrderItem.qty), 0))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(
+                Order.shop_id == self._shop_id,
+                Order.customer_id == customer_id,
+                OrderItem.variant_id == variant.id,
+                Order.status.in_(("paid", "awaiting_delivery", "delivered")),
+            )
+        )
+        if int(bought or 0) + qty > variant.max_qty_per_customer:
+            raise InvalidStateError("purchase limit per customer reached for this variant")
+
+    async def _apply_promo(
+        self, promo_code: str | None, customer_id: int, variant: Variant, qty: int, order: Order
+    ) -> None:
+        if not promo_code:
+            return
+        promo, discount = await self._promos.reserve(
+            promo_code,
+            customer_id=customer_id,
+            variant_id=variant.id,
+            subtotal_vnd=variant.price_vnd * qty,
+            order_id=order.id,
+        )
+        order.discount_vnd = discount
+        order.total_vnd = max(0, variant.price_vnd * qty - discount)
+        order.promo_code_id = promo.id
+        await self._session.flush()
 
     async def _claim_stock(
         self, order: Order, variant: Variant, qty: int, *, reserve: bool
@@ -259,7 +302,13 @@ class OrderService:
     # -- Checkout ------------------------------------------------------------
 
     async def buy_with_wallet(
-        self, customer_id: int, variant_id: int, qty: int, *, idempotency_key: str
+        self,
+        customer_id: int,
+        variant_id: int,
+        qty: int,
+        *,
+        idempotency_key: str,
+        promo_code: str | None = None,
     ) -> CheckoutResult:
         await require_shop_can_sell(self._session, self._shop_id)
         await self._customer(customer_id)
@@ -274,18 +323,22 @@ class OrderService:
             )
         variant, product = await self._variant_product(variant_id)
         self._validate_qty(variant, qty)
+        await self._validate_customer_limit(customer_id, variant, qty)
         order = await self._create_order(
             customer_id, variant, product, qty, "wallet", idempotency_key
         )
-        await self._wallet.debit(
-            customer_id,
-            order.total_vnd,
-            kind="purchase",
-            idempotency_key=f"order:{order.id}:wallet",
-            ref_type="order",
-            ref_id=str(order.id),
-        )
+        await self._apply_promo(promo_code, customer_id, variant, qty, order)
+        if order.total_vnd > 0:
+            await self._wallet.debit(
+                customer_id,
+                order.total_vnd,
+                kind="purchase",
+                idempotency_key=f"order:{order.id}:wallet",
+                ref_type="order",
+                ref_id=str(order.id),
+            )
         order.paid_at = utcnow()
+        await self._promos.mark_redeemed(order.id)
         events = [
             ShopEvent(
                 kind="new_order",
@@ -338,7 +391,13 @@ class OrderService:
         raise InvalidStateError("cannot allocate a unique payment code")
 
     async def buy_with_transfer(
-        self, customer_id: int, variant_id: int, qty: int, *, idempotency_key: str
+        self,
+        customer_id: int,
+        variant_id: int,
+        qty: int,
+        *,
+        idempotency_key: str,
+        promo_code: str | None = None,
     ) -> CheckoutResult:
         await require_shop_can_sell(self._session, self._shop_id)
         await self._customer(customer_id)
@@ -353,9 +412,11 @@ class OrderService:
             return CheckoutResult(order=existing, intent=intent, already_processed=True)
         variant, product = await self._variant_product(variant_id)
         self._validate_qty(variant, qty)
+        await self._validate_customer_limit(customer_id, variant, qty)
         order = await self._create_order(
             customer_id, variant, product, qty, "transfer", idempotency_key
         )
+        await self._apply_promo(promo_code, customer_id, variant, qty, order)
         if variant.delivery_kind != "manual":
             await self._claim_stock(order, variant, qty, reserve=True)
         intent = await self._create_intent(customer_id, order.total_vnd, "order", order.id)
@@ -389,6 +450,7 @@ class OrderService:
         )
         variant = await self._catalog.get_variant(item_row.variant_id)
         order.paid_at = utcnow()
+        await self._promos.mark_redeemed(order.id)
         events = [
             ShopEvent(
                 kind="new_order",
@@ -588,6 +650,7 @@ class OrderService:
                 if order is not None and order.status == "pending_payment":
                     order.status = "expired"
                     expired_orders += 1
+                    await self._promos.release_for_order(order.id)
         await self._session.flush()
         return {
             "released_stock": released,
@@ -602,6 +665,7 @@ class OrderService:
         if order.status != "pending_payment":
             raise InvalidStateError("only pending orders can be cancelled")
         order.status = "cancelled"
+        await self._promos.release_for_order(order.id)
         await self._session.execute(
             update(StockItem)
             .where(
