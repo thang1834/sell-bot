@@ -157,6 +157,77 @@ STRINGS.update(
     }
 )
 
+STRINGS.update(
+    {
+        "btn_promo": {"vi": "Nhập mã giảm giá", "en": "Enter promo code"},
+        "promo_prompt": {"vi": "Gửi mã giảm giá.", "en": "Send your promo code."},
+        "promo_applied": {
+            "vi": "Mã {code} giảm {discount}. Tổng mới: {total}",
+            "en": "Code {code} saves {discount}. New total: {total}",
+        },
+        "btn_stock_alert": {"vi": "Nhận tin khi có hàng", "en": "Notify me when in stock"},
+        "btn_stock_alert_off": {"vi": "Huỷ nhận tin", "en": "Cancel stock alert"},
+        "stock_alert_on": {
+            "vi": "Đã đăng ký. Shop nhập kho mới sẽ báo bạn một lần.",
+            "en": "Subscribed. We will notify you once when stock arrives.",
+        },
+        "stock_alert_off": {"vi": "Đã huỷ nhận tin có hàng.", "en": "Stock alert cancelled."},
+        "stock_back": {
+            "vi": "Sản phẩm bạn chờ đã có hàng trở lại tại {shop}. Mở Mua hàng để xem.",
+            "en": "The item you waited for is back in stock at {shop}. Open Shop to view.",
+        },
+        "btn_ticket": {"vi": "Báo lỗi/Bảo hành", "en": "Report issue/Warranty"},
+        "ticket_prompt": {
+            "vi": "Mô tả lỗi của món hàng (gửi một tin nhắn).",
+            "en": "Describe the problem with this item (one message).",
+        },
+        "ticket_created": {
+            "vi": "Đã tạo ticket bảo hành #{ticket}. Shop sẽ phản hồi trong 24 giờ làm việc.",
+            "en": "Warranty ticket #{ticket} created. The shop replies within 24 working hours.",
+        },
+        "ticket_replaced": {
+            "vi": "Ticket #{ticket}: shop đã đổi món mới cho bạn.",
+            "en": "Ticket #{ticket}: the shop replaced your item.",
+        },
+        "ticket_refunded": {
+            "vi": "Ticket #{ticket}: đã hoàn {amount} vào ví của bạn.",
+            "en": "Ticket #{ticket}: {amount} refunded to your wallet.",
+        },
+        "ticket_rejected": {
+            "vi": "Ticket #{ticket} bị từ chối: {reason}",
+            "en": "Ticket #{ticket} was rejected: {reason}",
+        },
+        "my_tickets_title": {"vi": "Ticket bảo hành của tôi:", "en": "My warranty tickets:"},
+        "no_tickets": {"vi": "Bạn chưa có ticket nào.", "en": "You have no tickets yet."},
+        "support_title_v2": {
+            "vi": "Bảo hành/Hỗ trợ: chọn đơn trong Đơn hàng của tôi rồi bấm Báo lỗi/Bảo hành, hoặc xem ticket đã tạo.",
+            "en": "Warranty/Support: pick an order in My orders and tap Report issue, or view your tickets.",
+        },
+        "btn_my_tickets": {"vi": "Ticket của tôi", "en": "My tickets"},
+        "broadcast_footer": {
+            "vi": "\n\nGửi /broadcast_off để ngừng nhận thông báo khuyến mãi.",
+            "en": "\n\nSend /broadcast_off to stop promotional messages.",
+        },
+        "broadcast_off_done": {
+            "vi": "Đã tắt thông báo khuyến mãi từ shop này.",
+            "en": "Promotional messages from this shop are off.",
+        },
+        "broadcast_on_done": {
+            "vi": "Đã bật lại thông báo khuyến mãi từ shop này.",
+            "en": "Promotional messages from this shop are on.",
+        },
+        "blocked_notice": {
+            "vi": "Tài khoản của bạn đang bị chặn tại shop này.",
+            "en": "Your account is blocked at this shop.",
+        },
+        "manual_credited": {
+            "vi": "Shop đã đối soát thủ công và cộng {amount} vào ví của bạn.",
+            "en": "The shop manually reconciled and credited {amount} to your wallet.",
+        },
+    }
+)
+
+
 SUPPORTED_LANGUAGES = ("vi", "en")
 
 

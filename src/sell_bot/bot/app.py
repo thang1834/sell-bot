@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sell_bot.bot.handlers import router
 from sell_bot.bot.handlers_phase1 import router as phase1_router
+from sell_bot.bot.handlers_phase2 import router as phase2_router
 from sell_bot.bot.middleware import RateLimitMiddleware, ShopContextMiddleware
 from sell_bot.cache import RateLimiter
 from sell_bot.config import Settings, TelegramMode
@@ -67,11 +68,13 @@ async def build_fleet(
         settings=settings,
         cipher=cipher,
         payment_adapter=GasPaymentAdapter(),
+        sensitive_rate_limiter=RateLimiter(redis, 10),
     )
     dispatcher.update.outer_middleware(ShopContextMiddleware(bot_shop_map))
     dispatcher.update.outer_middleware(
         RateLimitMiddleware(RateLimiter(redis, settings.rate_limit_per_minute))
     )
+    dispatcher.include_router(phase2_router)
     dispatcher.include_router(phase1_router)
     dispatcher.include_router(router)
     return BotFleet(dispatcher=dispatcher, bots=bots, bot_shop_map=bot_shop_map)

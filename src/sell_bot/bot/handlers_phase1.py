@@ -339,7 +339,20 @@ async def handle_variant(callback, shop_id, session_factory, cipher: SecretCiphe
         )
         await session.commit()
     if stock is not None and stock <= 0:
-        await callback.answer(translate("out_of_stock", language), show_alert=True)
+        await callback.message.edit_text(
+            f"<b>{html.escape(product.name)}</b> — {translate('out_of_stock', language)}",
+            reply_markup=with_rows(
+                [],
+                [
+                    [(translate("btn_stock_alert", language), f"stockalert:{variant_id}")],
+                    [
+                        (translate("btn_back", language), f"prod:{product.id}"),
+                        (translate("btn_home", language), "home"),
+                    ],
+                ],
+            ),
+        )
+        await callback.answer()
         return
     max_qty = variant.max_qty_per_order if stock is None else min(stock, variant.max_qty_per_order)
     buttons = [(str(n), f"qty:{variant_id}:{n}") for n in range(1, min(max_qty, 10) + 1)]
@@ -399,6 +412,7 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
     if balance >= total:
         rows.append([(translate("btn_pay_wallet", language), f"buyw:{variant_id}:{qty}:{nonce}")])
     rows.append([(translate("btn_pay_qr", language), f"buyq:{variant_id}:{qty}:{nonce}")])
+    rows.append([(translate("btn_promo", language), f"promo:ask:{variant_id}:{qty}")])
     rows.append(
         [
             (translate("btn_back", language), f"prod:{product.id}"),
@@ -409,11 +423,17 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
     await callback.answer()
 
 
-async def _checkout(callback, shop_id, session_factory, cipher, settings, *, method: str):
+async def _checkout(
+    callback, shop_id, session_factory, cipher, settings, *, method: str, state=None
+):
     if shop_id is None or callback.message is None:
         await callback.answer()
         return
     _action, variant_id, qty, nonce = callback.data.split(":")
+    promo_code = None
+    if state is not None:
+        promo_code = (await state.get_data()).get("promo_code")
+        await state.clear()
     async with session_factory() as session:
         customer_id, language = await _customer(session, shop_id, callback.from_user)
         orders = OrderService(
@@ -430,6 +450,7 @@ async def _checkout(callback, shop_id, session_factory, cipher, settings, *, met
                     int(variant_id),
                     int(qty),
                     idempotency_key=f"tg:{customer_id}:{nonce}",
+                    promo_code=promo_code,
                 )
             else:
                 result = await orders.buy_with_transfer(
@@ -437,6 +458,7 @@ async def _checkout(callback, shop_id, session_factory, cipher, settings, *, met
                     int(variant_id),
                     int(qty),
                     idempotency_key=f"tg:{customer_id}:{nonce}",
+                    promo_code=promo_code,
                 )
             await session.commit()
         except DomainError as exc:
@@ -481,13 +503,17 @@ async def _checkout(callback, shop_id, session_factory, cipher, settings, *, met
 
 
 @router.callback_query(F.data.startswith("buyw:"))
-async def handle_buy_wallet(callback, shop_id, session_factory, cipher, settings):
-    await _checkout(callback, shop_id, session_factory, cipher, settings, method="wallet")
+async def handle_buy_wallet(callback, shop_id, session_factory, cipher, settings, state=None):
+    await _checkout(
+        callback, shop_id, session_factory, cipher, settings, method="wallet", state=state
+    )
 
 
 @router.callback_query(F.data.startswith("buyq:"))
-async def handle_buy_qr(callback, shop_id, session_factory, cipher, settings):
-    await _checkout(callback, shop_id, session_factory, cipher, settings, method="transfer")
+async def handle_buy_qr(callback, shop_id, session_factory, cipher, settings, state=None):
+    await _checkout(
+        callback, shop_id, session_factory, cipher, settings, method="transfer", state=state
+    )
 
 
 @router.callback_query(F.data.startswith("check:"))
@@ -743,10 +769,15 @@ async def handle_order_detail(callback, shop_id, session_factory, cipher, settin
         )
     ]
     lines += [f"<code>{html.escape(content)}</code>" for content in detail.contents]
+    ticket_buttons = [
+        (translate("btn_ticket", language), f"ticket:new:{delivery.id}")
+        for delivery in detail.deliveries
+        if delivery.status == "delivered"
+    ]
     await callback.message.edit_text(
         "\n".join(lines),
         reply_markup=with_rows(
-            [],
+            ticket_buttons,
             [
                 [
                     (translate("btn_back", language), "orders:1"),
@@ -884,7 +915,22 @@ async def admin_import_stock_lines(
             result = await CatalogService(session, shop_id, cipher).import_stock(
                 actor, int(data["variant_id"]), (message.text or "").splitlines()
             )
+            alert_customers = []
+            if result.added > 0:
+                from sell_bot.services.engagement import EngagementService
+
+                alert_customers = await EngagementService(
+                    session, shop_id
+                ).claim_stock_alert_recipients(int(data["variant_id"]))
             await session.commit()
+            for alert_customer in alert_customers:
+                try:
+                    await message.bot.send_message(
+                        alert_customer.telegram_user_id,
+                        translate("stock_back", alert_customer.language, shop=str(shop_id)),
+                    )
+                except Exception:
+                    logger.info("stock alert notify skipped shop=%s", shop_id)
             text = f"added={result.added} duplicates={result.duplicates} blank={result.blank}"
         except Exception as exc:
             await session.rollback()
