@@ -164,9 +164,7 @@ class OrderService:
         if qty <= 0 or qty > variant.max_qty_per_order:
             raise InvalidStateError(f"quantity must be between 1 and {variant.max_qty_per_order}")
 
-    async def _validate_customer_limit(
-        self, customer_id: int, variant: Variant, qty: int
-    ) -> None:
+    async def _validate_customer_limit(self, customer_id: int, variant: Variant, qty: int) -> None:
         if not variant.max_qty_per_customer:
             return
         from sqlalchemy import func
@@ -418,6 +416,10 @@ class OrderService:
             customer_id, variant, product, qty, "transfer", idempotency_key
         )
         await self._apply_promo(promo_code, customer_id, variant, qty, order)
+        if order.total_vnd <= 0:
+            raise InvalidStateError(
+                "order total is zero after discount; confirm the free order via wallet"
+            )
         if variant.delivery_kind != "manual":
             await self._claim_stock(order, variant, qty, reserve=True)
         intent = await self._create_intent(customer_id, order.total_vnd, "order", order.id)
@@ -564,7 +566,9 @@ class OrderService:
                     ManualReconciliationCase(
                         shop_id=self._shop_id,
                         bank_tx_id=result.bank_tx_id,
-                        amount_vnd=result.amount_vnd or 0,
+                        amount_vnd=result.amount_vnd
+                        if result.amount_vnd is not None
+                        else intent.amount_vnd,
                         description=result.description,
                         payment_code=intent.code,
                         customer_id=intent.customer_id,
