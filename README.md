@@ -1,0 +1,30 @@
+# sell-bot
+
+Nền tảng bot bán hàng trên Telegram cho sản phẩm số, thiết kế **đa shop (multi-tenant) ngay từ đầu** để vận hành một shop của mình trước và bán nền tảng cho shop khác sau. Mỗi shop có bot Telegram, danh mục, kho, ví khách, đơn hàng và tài khoản nhận thanh toán riêng; dữ liệu cách ly theo `shop_id`.
+
+Sản phẩm điển hình: tài khoản riêng, slot team/family, key kích hoạt, credit và API token — bán theo biến thể *thời hạn × bảo hành (KBH/BH24H/BHF) × hình thức giao*, giao tự động từ kho ngay sau khi thanh toán, hoặc giao tay với biến thể được cấu hình riêng.
+
+## Trạng thái
+
+**Docs-only.** Repo hiện chỉ có tài liệu khởi tạo, chưa có mã ứng dụng, chưa chạy được bot. Không có hướng dẫn cài đặt/chạy ở giai đoạn này; phần đó chỉ viết khi khung ứng dụng (tính năng 1, GĐ0) thực sự tồn tại và đã kiểm chứng.
+
+Quyết định đã chốt (16/12/2026):
+
+- Stack: Python + aiogram 3 + PostgreSQL + Redis + Alembic + Docker Compose ([ADR-0001](docs/adr/0001-stack.md)).
+- Đa shop/bán nền tảng, một tiến trình multibot ([ADR-0002](docs/adr/0002-multi-tenant.md)).
+- Thanh toán hybrid: QR VietQR + GAS đối soát VCB của từng shop, nền tảng không giữ mật khẩu ngân hàng ([ADR-0004](docs/adr/0004-vcb-hybrid-payment.md)).
+- Ví khách theo từng shop, mọi biến động qua sổ cái ([ADR-0003](docs/adr/0003-wallet-ledger.md)).
+
+## Tài liệu
+
+Mục lục đầy đủ: [docs/README.md](docs/README.md). Nguyên tắc giao diện bot: [DESIGN.md](DESIGN.md). Catalog tính năng đánh số (nguồn tạo issue/Project): [docs/01-product/feature-catalog.md](docs/01-product/feature-catalog.md).
+
+## Quy ước
+
+- Định danh và comment trong mã nguồn: tiếng Anh chuyên nghiệp. Chuỗi hiển thị cho người dùng: tiếng Việt và tiếng Anh (vi/en).
+- Không commit secret thật (token bot, shared secret, thông tin ngân hàng, nội dung kho). Chỉ có tên biến và giá trị giả trong [.env.example](.env.example).
+- Thay đổi đáng kể ghi vào [CHANGELOG.md](CHANGELOG.md).
+
+## Giấy phép
+
+MIT — xem [LICENSE](LICENSE).
