@@ -1,0 +1,26 @@
+name: Tạo issue tính năng
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/triggers/tao-issue.txt"
+      - "scripts/create_issues.py"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  tao-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tạo issue từ catalog tính năng (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: python scripts/create_issues.py
