@@ -561,9 +561,10 @@ class OrderService:
             await self._session.flush()
         except IntegrityError:
             await self._session.rollback()
-            detail = await self.order_detail(customer_id, order.id)
+            detail = await self.order_detail(customer_id, order_id)
+            reloaded = await self._order_or_none(order_id)
             return CheckoutResult(
-                order=order,
+                order=reloaded or order,
                 deliveries=detail.deliveries,
                 contents=detail.contents,
                 already_processed=True,

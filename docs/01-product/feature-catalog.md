@@ -71,3 +71,7 @@ Nguồn duy nhất để tạo issue và GitHub Project. Đánh số ổn địn
 - Mỗi tính năng là một issue riêng, tiêu đề mô tả đầy đủ kèm số thứ tự, ví dụ `18 · Đối soát VCB qua GAS của shop, chống xử lý trùng giao dịch ngân hàng`.
 - Project có view Tính năng (toàn bộ 44 mục từ đầu), Giai đoạn, Lệnh & màn hình, Bug; cột Nhóm/Giai đoạn/Ưu tiên/Status dùng badge màu.
 - Tính năng chỉ đóng khi có kiểm thử tương ứng trong [kế hoạch kiểm thử](../05-quality-process/test-plan.md) và tài liệu liên quan đã cập nhật.
+
+## Trạng thái triển khai
+
+GĐ0–GĐ3 (1–44) đã triển khai trong mã nguồn và có kiểm thử tự động (migration 0001–0004), chưa deploy production. Riêng 42 (VCB trực tiếp) mặc định tắt chờ operator xác nhận hằng số giao thức và shop chọn adapter; 43 đã làm Telegram Stars, thẻ/crypto chỉ có cấu hình tắt mặc định chờ nhu cầu và điều kiện pháp lý/vận hành; 40 Mini App cần domain HTTPS công khai khi deploy. Chi tiết ở README và CHANGELOG.

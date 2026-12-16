@@ -59,3 +59,13 @@ Phản hồi GAS:
 ## Ranh giới bí mật
 
 Thông tin đăng nhập ngân hàng chỉ nằm trong Script Properties của từng shop; nền tảng không nhận, không lưu, không hiển thị mật khẩu ngân hàng. Nền tảng chỉ lưu số tài khoản nhận (hiển thị trên QR), endpoint GAS và shared secret mã hoá.
+
+## Client VCB trực tiếp (GĐ3, mặc định tắt)
+
+Client VCB đã được port vào backend sau cùng payment adapter (`payments/vcb_direct.py`): đăng nhập, lấy lịch sử giao dịch có phân trang (vượt giới hạn 20 giao dịch của bản tiền thân), mã hoá request bằng envelope AES-256-GCM + bọc khoá RSA, cache phiên đăng nhập, và fallback về GAS của shop khi lỗi hoặc ngân hàng yêu cầu captcha (không tự giải captcha). Thông tin đăng nhập của từng shop lưu mã hoá AES-GCM trong `shop_vcb_credentials`; chủ shop tự nhập qua lệnh quản trị và nên xoá tin nhắn lệnh sau khi nhập.
+
+Điều kiện bật thật (chưa bật): nền tảng đặt `VCB_DIRECT_ENABLED=true`, shop chọn adapter VCB trực tiếp và nhập thông tin đăng nhập, đồng thời operator xác nhận các hằng số giao thức trong `.env` (`VCB_BASE_URL`, `VCB_PUBLIC_KEY_PEM`, `VCB_STATIC_AUTH`, `VCB_HASH_SALT`, `VCB_BROWSER_ID`) với ngân hàng thật — các hằng số này không chép từ repo tiền thân và chưa được kiểm chứng với ngân hàng thật; kiểm thử chỉ dùng mock HTTP. Thiếu bất kỳ điều kiện nào, hệ thống dùng GAS như cũ.
+
+## Thanh toán bổ sung (GĐ3)
+
+Telegram Stars đã triển khai thật qua invoice aiogram (tiền tệ `XTR`, pre-checkout kiểm tra đơn và số Stars, successful-payment chống trùng charge id, giao hàng cùng luồng đơn thanh toán); shop bật/tắt và đặt tỉ giá VND/Stars trong cấu hình tăng trưởng. Thẻ và crypto chỉ có khung cấu hình tắt mặc định (`card_enabled`, `crypto_enabled`), chưa tích hợp nhà cung cấp: chỉ bật khi có nhu cầu thật, nhà cung cấp được phép vận hành, điều kiện pháp lý/thuế/hoàn tiền rõ ràng và có kiểm thử đối soát riêng — không coi là đã xong.

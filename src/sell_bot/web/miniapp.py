@@ -87,7 +87,7 @@ def register_web_routes(
     cipher: SecretCipher,
 ) -> None:
     limiter = _RateLimiter(settings.public_api_rate_limit_per_minute)
-    app["sell_bot_limiter"] = limiter
+    app[web.AppKey("sell_bot_limiter", _RateLimiter)] = limiter
 
     async def index(_request: web.Request) -> web.Response:
         return web.FileResponse(STATIC_DIR / "index.html")
