@@ -2,7 +2,6 @@
 """Fail if any relative Markdown link in the repo points at a missing file."""
 
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

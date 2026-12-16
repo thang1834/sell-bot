@@ -6,7 +6,9 @@ Sản phẩm điển hình: tài khoản riêng, slot team/family, key kích ho�
 
 ## Trạng thái
 
-**Docs-only.** Repo hiện chỉ có tài liệu khởi tạo, chưa có mã ứng dụng, chưa chạy được bot. Không có hướng dẫn cài đặt/chạy ở giai đoạn này; phần đó chỉ viết khi khung ứng dụng (tính năng 1, GĐ0) thực sự tồn tại và đã kiểm chứng.
+**GĐ0 (tính năng 1–8) đã triển khai, chưa deploy production.** Khung multibot aiogram 3 (polling dev/webhook production), PostgreSQL + Alembic migration đầu tiên, Redis FSM/cache/rate-limit, người dùng theo shop + chọn ngôn ngữ vi/en, phân quyền 3 vai + audit log, mã hoá bí mật AES-GCM, Docker Compose + CI, payment adapter ký HMAC với mock GAS. Chưa có catalog/kho/ví/đơn (GĐ1) và chưa kiểm chứng với Telegram/PostgreSQL/Redis thật ngoài CI.
+
+Chạy local: tạo `.env` từ [.env.example](.env.example) với giá trị thật, `pip install -e ".[dev]"`, `alembic upgrade head`, rồi `python -m sell_bot`. Hoặc `docker compose up --build` (app + PostgreSQL + Redis, có healthcheck). Kiểm thử: `pytest`, `ruff check src tests scripts migrations`, `python scripts/check_links.py`.
 
 Quyết định đã chốt (16/12/2026):
 
