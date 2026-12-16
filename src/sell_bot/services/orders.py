@@ -76,8 +76,12 @@ def vietqr_url(config: ShopPaymentConfig, amount_vnd: int, code: str) -> str:
 
 class OrderService:
     def __init__(
-        self, session: AsyncSession, shop_id: int, cipher: SecretCipher,
-        *, reservation_ttl_minutes: int = RESERVATION_TTL_MINUTES,
+        self,
+        session: AsyncSession,
+        shop_id: int,
+        cipher: SecretCipher,
+        *,
+        reservation_ttl_minutes: int = RESERVATION_TTL_MINUTES,
         payment_ttl_minutes: int = PAYMENT_TTL_MINUTES,
     ) -> None:
         self._session = session
@@ -92,9 +96,7 @@ class OrderService:
 
     async def _customer(self, customer_id: int) -> Customer:
         customer = await self._session.scalar(
-            select(Customer).where(
-                Customer.shop_id == self._shop_id, Customer.id == customer_id
-            )
+            select(Customer).where(Customer.shop_id == self._shop_id, Customer.id == customer_id)
         )
         if customer is None:
             raise NotFoundError("customer not found")
@@ -118,23 +120,33 @@ class OrderService:
         )
 
     async def _create_order(
-        self, customer_id: int, variant: Variant, product: Product, qty: int,
-        payment_method: str, idempotency_key: str,
+        self,
+        customer_id: int,
+        variant: Variant,
+        product: Product,
+        qty: int,
+        payment_method: str,
+        idempotency_key: str,
     ) -> Order:
         order = Order(
-            shop_id=self._shop_id, customer_id=customer_id, status="pending_payment",
-            total_vnd=variant.price_vnd * qty, payment_method=payment_method,
+            shop_id=self._shop_id,
+            customer_id=customer_id,
+            status="pending_payment",
+            total_vnd=variant.price_vnd * qty,
+            payment_method=payment_method,
             idempotency_key=idempotency_key,
         )
         self._session.add(order)
         await self._session.flush()
-        label = " ".join(
-            part for part in [variant.duration_label, variant.label] if part
-        )
+        label = " ".join(part for part in [variant.duration_label, variant.label] if part)
         self._session.add(
             OrderItem(
-                shop_id=self._shop_id, order_id=order.id, variant_id=variant.id,
-                product_name=product.name, variant_label=label, qty=qty,
+                shop_id=self._shop_id,
+                order_id=order.id,
+                variant_id=variant.id,
+                product_name=product.name,
+                variant_label=label,
+                qty=qty,
                 unit_price_vnd=variant.price_vnd,
             )
         )
@@ -143,9 +155,7 @@ class OrderService:
 
     def _validate_qty(self, variant: Variant, qty: int) -> None:
         if qty <= 0 or qty > variant.max_qty_per_order:
-            raise InvalidStateError(
-                f"quantity must be between 1 and {variant.max_qty_per_order}"
-            )
+            raise InvalidStateError(f"quantity must be between 1 and {variant.max_qty_per_order}")
 
     async def _claim_stock(
         self, order: Order, variant: Variant, qty: int, *, reserve: bool
@@ -190,8 +200,11 @@ class OrderService:
             if reserve:
                 self._session.add(
                     Reservation(
-                        shop_id=self._shop_id, order_id=order.id, stock_item_id=item.id,
-                        status="active", expires_at=expires,
+                        shop_id=self._shop_id,
+                        order_id=order.id,
+                        stock_item_id=item.id,
+                        status="active",
+                        expires_at=expires,
                     )
                 )
             claimed.append(item)
@@ -215,9 +228,12 @@ class OrderService:
         deliveries, contents = [], []
         for stock in items:
             delivery = Delivery(
-                shop_id=self._shop_id, order_id=order.id,
-                order_item_id=item_row.id if item_row else 0, stock_item_id=stock.id,
-                warranty_expires_at=expiry, delivered_at=now,
+                shop_id=self._shop_id,
+                order_id=order.id,
+                order_item_id=item_row.id if item_row else 0,
+                stock_item_id=stock.id,
+                warranty_expires_at=expiry,
+                delivered_at=now,
             )
             self._session.add(delivery)
             deliveries.append(delivery)
@@ -234,7 +250,8 @@ class OrderService:
         available = await self._catalog.available_stock(variant.id)
         if available <= shop.low_stock_threshold:
             return ShopEvent(
-                kind="low_stock", shop_id=self._shop_id,
+                kind="low_stock",
+                shop_id=self._shop_id,
                 text=f"Sắp hết kho: biến thể #{variant.id} còn {available} món.",
             )
         return None
@@ -250,7 +267,9 @@ class OrderService:
         if existing is not None:
             detail = await self.order_detail(customer_id, existing.id)
             return CheckoutResult(
-                order=existing, deliveries=detail.deliveries, contents=detail.contents,
+                order=existing,
+                deliveries=detail.deliveries,
+                contents=detail.contents,
                 already_processed=True,
             )
         variant, product = await self._variant_product(variant_id)
@@ -259,40 +278,53 @@ class OrderService:
             customer_id, variant, product, qty, "wallet", idempotency_key
         )
         await self._wallet.debit(
-            customer_id, order.total_vnd, kind="purchase",
+            customer_id,
+            order.total_vnd,
+            kind="purchase",
             idempotency_key=f"order:{order.id}:wallet",
-            ref_type="order", ref_id=str(order.id),
+            ref_type="order",
+            ref_id=str(order.id),
         )
         order.paid_at = utcnow()
-        events = [ShopEvent(
-            kind="new_order", shop_id=self._shop_id, order_id=order.id,
-            text=f"Đơn mới #{order.id}: {product.name} x{qty}, "
-                 f"{format_money(order.total_vnd)} (ví).",
-        )]
+        events = [
+            ShopEvent(
+                kind="new_order",
+                shop_id=self._shop_id,
+                order_id=order.id,
+                text=f"Đơn mới #{order.id}: {product.name} x{qty}, "
+                f"{format_money(order.total_vnd)} (ví).",
+            )
+        ]
         if variant.delivery_kind == "manual":
             order.status = "awaiting_delivery"
             await self._session.flush()
-            events.append(ShopEvent(
-                kind="awaiting_delivery", shop_id=self._shop_id, order_id=order.id,
-                text=f"Đơn #{order.id} chờ giao tay.",
-            ))
+            events.append(
+                ShopEvent(
+                    kind="awaiting_delivery",
+                    shop_id=self._shop_id,
+                    order_id=order.id,
+                    text=f"Đơn #{order.id} chờ giao tay.",
+                )
+            )
             return CheckoutResult(order=order, events=events)
         items = await self._claim_stock(order, variant, qty, reserve=False)
         deliveries, contents = await self._deliver_items(order, variant, items)
         low = await self._low_stock_event(variant)
         if low:
             events.append(low)
-        return CheckoutResult(
-            order=order, deliveries=deliveries, contents=contents, events=events
-        )
+        return CheckoutResult(order=order, deliveries=deliveries, contents=contents, events=events)
 
     async def _create_intent(
         self, customer_id: int, amount_vnd: int, kind: str, order_id: int | None
     ) -> PaymentIntent:
         for _ in range(5):
             intent = PaymentIntent(
-                shop_id=self._shop_id, customer_id=customer_id, order_id=order_id,
-                kind=kind, code=new_payment_code(), amount_vnd=amount_vnd,
+                shop_id=self._shop_id,
+                customer_id=customer_id,
+                order_id=order_id,
+                kind=kind,
+                code=new_payment_code(),
+                amount_vnd=amount_vnd,
                 status="pending",
                 expires_at=utcnow() + timedelta(minutes=self._payment_ttl),
             )
@@ -329,9 +361,7 @@ class OrderService:
         intent = await self._create_intent(customer_id, order.total_vnd, "order", order.id)
         return CheckoutResult(order=order, intent=intent)
 
-    async def create_topup_intent(
-        self, customer_id: int, amount_vnd: int
-    ) -> PaymentIntent:
+    async def create_topup_intent(self, customer_id: int, amount_vnd: int) -> PaymentIntent:
         await require_shop_can_sell(self._session, self._shop_id)
         await self._customer(customer_id)
         if amount_vnd <= 0:
@@ -359,18 +389,26 @@ class OrderService:
         )
         variant = await self._catalog.get_variant(item_row.variant_id)
         order.paid_at = utcnow()
-        events = [ShopEvent(
-            kind="new_order", shop_id=self._shop_id, order_id=order.id,
-            text=f"Đơn mới #{order.id}: {item_row.product_name} x{item_row.qty}, "
-                 f"{format_money(order.total_vnd)} (chuyển khoản).",
-        )]
+        events = [
+            ShopEvent(
+                kind="new_order",
+                shop_id=self._shop_id,
+                order_id=order.id,
+                text=f"Đơn mới #{order.id}: {item_row.product_name} x{item_row.qty}, "
+                f"{format_money(order.total_vnd)} (chuyển khoản).",
+            )
+        ]
         if variant.delivery_kind == "manual":
             order.status = "awaiting_delivery"
             await self._session.flush()
-            events.append(ShopEvent(
-                kind="awaiting_delivery", shop_id=self._shop_id, order_id=order.id,
-                text=f"Đơn #{order.id} chờ giao tay.",
-            ))
+            events.append(
+                ShopEvent(
+                    kind="awaiting_delivery",
+                    shop_id=self._shop_id,
+                    order_id=order.id,
+                    text=f"Đơn #{order.id} chờ giao tay.",
+                )
+            )
             return CheckoutResult(order=order, events=events)
         reserved = list(
             (
@@ -393,23 +431,29 @@ class OrderService:
             await self._session.execute(
                 update(StockItem)
                 .where(StockItem.id == stock.id, StockItem.status == "reserved")
-                .values(status="sold", sold_order_id=order.id, sold_at=now,
-                        reserved_order_id=None, reserved_until=None)
+                .values(
+                    status="sold",
+                    sold_order_id=order.id,
+                    sold_at=now,
+                    reserved_order_id=None,
+                    reserved_until=None,
+                )
             )
             await self._session.refresh(stock)
         await self._session.execute(
             update(Reservation)
-            .where(Reservation.shop_id == self._shop_id, Reservation.order_id == order.id,
-                   Reservation.status == "active")
+            .where(
+                Reservation.shop_id == self._shop_id,
+                Reservation.order_id == order.id,
+                Reservation.status == "active",
+            )
             .values(status="consumed")
         )
         deliveries, contents = await self._deliver_items(order, variant, reserved)
         low = await self._low_stock_event(variant)
         if low:
             events.append(low)
-        return CheckoutResult(
-            order=order, deliveries=deliveries, contents=contents, events=events
-        )
+        return CheckoutResult(order=order, deliveries=deliveries, contents=contents, events=events)
 
     async def reconcile_intent(
         self, intent_id: int, adapter: PaymentAdapter
@@ -424,7 +468,8 @@ class OrderService:
             raise NotFoundError("payment intent not found")
         if intent.status == "matched":
             return CheckoutResult(
-                order=await self._order_or_none(intent.order_id), intent=intent,
+                order=await self._order_or_none(intent.order_id),
+                intent=intent,
                 already_processed=True,
             )
         if intent.status != "pending":
@@ -433,8 +478,10 @@ class OrderService:
         config = await self.payment_config()
         result = await adapter.check_payment(
             PaymentCheckRequest(
-                shop_code=shop.slug, payment_code=intent.code,
-                amount_vnd=intent.amount_vnd, created_after=aware(intent.created_at),
+                shop_code=shop.slug,
+                payment_code=intent.code,
+                amount_vnd=intent.amount_vnd,
+                created_after=aware(intent.created_at),
             ),
             endpoint=config.gas_endpoint,
             shared_secret=self._cipher.decrypt(config.gas_secret_encrypted),
@@ -447,9 +494,12 @@ class OrderService:
             return None
         # Dedupe anchor: one bank transaction is recorded once per shop.
         tx = PaymentTransaction(
-            shop_id=self._shop_id, bank_tx_id=result.bank_tx_id,
-            payment_intent_id=intent.id, amount_vnd=result.amount_vnd,
-            description=result.description, transacted_at=result.transacted_at,
+            shop_id=self._shop_id,
+            bank_tx_id=result.bank_tx_id,
+            payment_intent_id=intent.id,
+            amount_vnd=result.amount_vnd,
+            description=result.description,
+            transacted_at=result.transacted_at,
         )
         self._session.add(tx)
         try:
@@ -457,14 +507,16 @@ class OrderService:
         except IntegrityError:
             await self._session.rollback()
             return CheckoutResult(
-                order=await self._order_or_none(intent.order_id), intent=intent,
+                order=await self._order_or_none(intent.order_id),
+                intent=intent,
                 already_processed=True,
             )
         # Re-read intent state after recording the transaction.
         await self._session.refresh(intent)
         if intent.status != "pending":
             return CheckoutResult(
-                order=await self._order_or_none(intent.order_id), intent=intent,
+                order=await self._order_or_none(intent.order_id),
+                intent=intent,
                 already_processed=True,
             )
         intent.status = "matched"
@@ -472,18 +524,25 @@ class OrderService:
         await self._session.flush()
         if intent.kind == "topup":
             await self._wallet.credit(
-                intent.customer_id, intent.amount_vnd, kind="topup",
+                intent.customer_id,
+                intent.amount_vnd,
+                kind="topup",
                 idempotency_key=f"bank_tx:{result.bank_tx_id}",
-                ref_type="payment_intent", ref_id=str(intent.id),
+                ref_type="payment_intent",
+                ref_id=str(intent.id),
             )
             balance = await self._wallet.balance(intent.customer_id)
             return CheckoutResult(
-                order=None, intent=intent,
-                events=[ShopEvent(
-                    kind="topup", shop_id=self._shop_id,
-                    text=f"Nạp ví {format_money(intent.amount_vnd)} thành công, "
-                         f"số dư {format_money(balance)}.",
-                )],
+                order=None,
+                intent=intent,
+                events=[
+                    ShopEvent(
+                        kind="topup",
+                        shop_id=self._shop_id,
+                        text=f"Nạp ví {format_money(intent.amount_vnd)} thành công, "
+                        f"số dư {format_money(balance)}.",
+                    )
+                ],
             )
         order = await self._order_or_none(intent.order_id)
         fulfilled = await self._fulfil_paid_order(order)
@@ -530,8 +589,11 @@ class OrderService:
                     order.status = "expired"
                     expired_orders += 1
         await self._session.flush()
-        return {"released_stock": released, "expired_intents": len(intents),
-                "expired_orders": expired_orders}
+        return {
+            "released_stock": released,
+            "expired_intents": len(intents),
+            "expired_orders": expired_orders,
+        }
 
     async def cancel_pending_order(self, customer_id: int, order_id: int) -> Order:
         order = await self._order_or_none(order_id)
@@ -542,20 +604,29 @@ class OrderService:
         order.status = "cancelled"
         await self._session.execute(
             update(StockItem)
-            .where(StockItem.shop_id == self._shop_id,
-                   StockItem.reserved_order_id == order.id, StockItem.status == "reserved")
+            .where(
+                StockItem.shop_id == self._shop_id,
+                StockItem.reserved_order_id == order.id,
+                StockItem.status == "reserved",
+            )
             .values(status="available", reserved_order_id=None, reserved_until=None)
         )
         await self._session.execute(
             update(Reservation)
-            .where(Reservation.shop_id == self._shop_id, Reservation.order_id == order.id,
-                   Reservation.status == "active")
+            .where(
+                Reservation.shop_id == self._shop_id,
+                Reservation.order_id == order.id,
+                Reservation.status == "active",
+            )
             .values(status="released")
         )
         await self._session.execute(
             update(PaymentIntent)
-            .where(PaymentIntent.shop_id == self._shop_id, PaymentIntent.order_id == order.id,
-                   PaymentIntent.status == "pending")
+            .where(
+                PaymentIntent.shop_id == self._shop_id,
+                PaymentIntent.order_id == order.id,
+                PaymentIntent.status == "pending",
+            )
             .values(status="cancelled")
         )
         await self._session.flush()
@@ -597,9 +668,13 @@ class OrderService:
         deliveries = []
         for line in cleaned:
             delivery = Delivery(
-                shop_id=self._shop_id, order_id=order.id, order_item_id=item_row.id,
-                stock_item_id=None, content_encrypted=self._cipher.encrypt(line),
-                warranty_expires_at=expiry, delivered_at=now,
+                shop_id=self._shop_id,
+                order_id=order.id,
+                order_item_id=item_row.id,
+                stock_item_id=None,
+                content_encrypted=self._cipher.encrypt(line),
+                warranty_expires_at=expiry,
+                delivered_at=now,
             )
             self._session.add(delivery)
             deliveries.append(delivery)
@@ -607,7 +682,10 @@ class OrderService:
         order.delivered_at = now
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "manual_delivery", target_type="order",
+            self._session,
+            actor,
+            "manual_delivery",
+            target_type="order",
             target_id=str(order.id),
         )
         return CheckoutResult(order=order, deliveries=deliveries, contents=cleaned)
@@ -618,9 +696,9 @@ class OrderService:
         from sqlalchemy import func
 
         total = await self._session.scalar(
-            select(func.count()).select_from(Order).where(
-                Order.shop_id == self._shop_id, Order.customer_id == customer_id
-            )
+            select(func.count())
+            .select_from(Order)
+            .where(Order.shop_id == self._shop_id, Order.customer_id == customer_id)
         )
         result = await self._session.execute(
             select(Order)

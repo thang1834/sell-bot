@@ -47,7 +47,9 @@ async def reconcile_all_shops(
         stats["shops"] += 1
         async with session_factory() as session:
             service = OrderService(
-                session, shop_id, cipher,
+                session,
+                shop_id,
+                cipher,
                 reservation_ttl_minutes=reservation_ttl_minutes,
                 payment_ttl_minutes=payment_ttl_minutes,
             )
@@ -59,7 +61,9 @@ async def reconcile_all_shops(
             stats["checked"] += 1
             async with session_factory() as session:
                 service = OrderService(
-                    session, shop_id, cipher,
+                    session,
+                    shop_id,
+                    cipher,
                     reservation_ttl_minutes=reservation_ttl_minutes,
                     payment_ttl_minutes=payment_ttl_minutes,
                 )
@@ -68,9 +72,7 @@ async def reconcile_all_shops(
                     await session.commit()
                 except Exception:
                     await session.rollback()
-                    logger.exception(
-                        "reconciliation failed shop=%s intent=%s", shop_id, intent.id
-                    )
+                    logger.exception("reconciliation failed shop=%s intent=%s", shop_id, intent.id)
                     continue
             if result is not None and not result.already_processed:
                 stats["matched"] += 1
@@ -92,7 +94,10 @@ async def run_worker_loop(
     while True:
         try:
             stats = await reconcile_all_shops(
-                session_factory, cipher, adapter, notify=notify,
+                session_factory,
+                cipher,
+                adapter,
+                notify=notify,
                 reservation_ttl_minutes=reservation_ttl_minutes,
                 payment_ttl_minutes=payment_ttl_minutes,
             )

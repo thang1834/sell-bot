@@ -20,11 +20,13 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sell_bot.bot.handlers import router
+from sell_bot.bot.handlers_phase1 import router as phase1_router
 from sell_bot.bot.middleware import RateLimitMiddleware, ShopContextMiddleware
 from sell_bot.cache import RateLimiter
 from sell_bot.config import Settings, TelegramMode
 from sell_bot.crypto import SecretCipher
 from sell_bot.db.repositories import PlatformRepository
+from sell_bot.payments.gas import GasPaymentAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +63,16 @@ async def build_fleet(
 
     dispatcher = Dispatcher(storage=RedisStorage(redis))
     dispatcher.workflow_data.update(
-        session_factory=session_factory, settings=settings, cipher=cipher
+        session_factory=session_factory,
+        settings=settings,
+        cipher=cipher,
+        payment_adapter=GasPaymentAdapter(),
     )
     dispatcher.update.outer_middleware(ShopContextMiddleware(bot_shop_map))
     dispatcher.update.outer_middleware(
         RateLimitMiddleware(RateLimiter(redis, settings.rate_limit_per_minute))
     )
+    dispatcher.include_router(phase1_router)
     dispatcher.include_router(router)
     return BotFleet(dispatcher=dispatcher, bots=bots, bot_shop_map=bot_shop_map)
 

@@ -33,12 +33,18 @@ async def make_shop(session, slug="shop-a", owner_id=100, limits=None):
     )
     owner = Actor(owner_id, Role.SHOP_OWNER, shop.id)
     await platform.attach_bot_token(
-        owner, shop.id, "123:test-token",
+        owner,
+        shop.id,
+        "123:test-token",
         verifier=lambda token: _fake_bot(shop.id),
     )
     await platform.set_payment_config(
-        owner, shop.id, bank_code="970436", account_no="0123456789",
-        account_name="SHOP A", gas_endpoint="https://example.com/gas",
+        owner,
+        shop.id,
+        bank_code="970436",
+        account_no="0123456789",
+        account_name="SHOP A",
+        gas_endpoint="https://example.com/gas",
         gas_shared_secret=GAS_SECRET,
     )
     await platform.open_shop(owner, shop.id)
@@ -52,22 +58,39 @@ async def _fake_bot(shop_id):
 
 async def make_customer(session, shop_id, telegram_id=200):
     customer = Customer(
-        shop_id=shop_id, telegram_user_id=telegram_id, display_name="Buyer",
-        language="vi", language_chosen=True,
+        shop_id=shop_id,
+        telegram_user_id=telegram_id,
+        display_name="Buyer",
+        language="vi",
+        language_chosen=True,
     )
     session.add(customer)
     await session.flush()
     return customer
 
 
-async def make_variant(session, shop, owner, *, price=50000, stock=(), delivery="account",
-                       warranty="full", duration_days=30):
+async def make_variant(
+    session,
+    shop,
+    owner,
+    *,
+    price=50000,
+    stock=(),
+    delivery="account",
+    warranty="full",
+    duration_days=30,
+):
     catalog = CatalogService(session, shop.id, CIPHER)
     category = await catalog.create_category(owner, "AI")
     product = await catalog.create_product(owner, category.id, "ChatGPT Plus")
     variant = await catalog.create_variant(
-        owner, product.id, price_vnd=price, duration_label="1 tháng",
-        duration_days=duration_days, warranty_kind=warranty, delivery_kind=delivery,
+        owner,
+        product.id,
+        price_vnd=price,
+        duration_label="1 tháng",
+        duration_days=duration_days,
+        warranty_kind=warranty,
+        delivery_kind=delivery,
     )
     if stock:
         await catalog.import_stock(owner, variant.id, list(stock))
@@ -100,9 +123,7 @@ async def test_platform_plan_limits_and_lock(session_factory):
 async def test_onboarding_requires_bot_and_payment(session_factory):
     async with session_factory() as session:
         platform = PlatformService(session, CIPHER)
-        shop = await platform.create_shop(
-            ADMIN, name="B", slug="shop-b", owner_telegram_id=101
-        )
+        shop = await platform.create_shop(ADMIN, name="B", slug="shop-b", owner_telegram_id=101)
         owner = Actor(101, Role.SHOP_OWNER, shop.id)
         with pytest.raises(Exception, match="missing"):
             await platform.open_shop(owner, shop.id)
@@ -111,9 +132,7 @@ async def test_onboarding_requires_bot_and_payment(session_factory):
         # GAS ping through mock adapter with signed probe.
         shop2, owner2 = await make_shop(session, slug="shop-c", owner_id=102)
         endpoint = MockGasEndpoint(shared_secret=GAS_SECRET)
-        assert await platform.check_gas_connection(
-            owner2, shop2.id, MockGasAdapter(endpoint)
-        )
+        assert await platform.check_gas_connection(owner2, shop2.id, MockGasAdapter(endpoint))
 
 
 async def test_stock_import_dedupe_and_isolation(session_factory):
@@ -146,9 +165,7 @@ async def test_browse_pagination_search_filter(session_factory):
             product = await catalog.create_product(
                 owner, category.id, f"Tool {index}", sort_order=index
             )
-            variant = await catalog.create_variant(
-                owner, product.id, price_vnd=10000 + index
-            )
+            variant = await catalog.create_variant(owner, product.id, price_vnd=10000 + index)
             if index % 2 == 0:
                 await catalog.import_stock(owner, variant.id, [f"key-{index}"])
         await session.commit()
@@ -195,17 +212,13 @@ async def test_buy_with_wallet_delivers_and_is_idempotent(session_factory):
         wallet = WalletService(session, shop.id)
         await wallet.credit(customer.id, 200000, kind="topup", idempotency_key="seed")
         orders = OrderService(session, shop.id, CIPHER)
-        result = await orders.buy_with_wallet(
-            customer.id, variant.id, 1, idempotency_key="buy-1"
-        )
+        result = await orders.buy_with_wallet(customer.id, variant.id, 1, idempotency_key="buy-1")
         await session.commit()
         assert result.order.status == "delivered"
         assert result.contents == ["acc|pw"]
         assert result.deliveries[0].warranty_expires_at is not None
         assert await wallet.balance(customer.id) == 150000
-        repeat = await orders.buy_with_wallet(
-            customer.id, variant.id, 1, idempotency_key="buy-1"
-        )
+        repeat = await orders.buy_with_wallet(customer.id, variant.id, 1, idempotency_key="buy-1")
         assert repeat.already_processed and repeat.contents == ["acc|pw"]
         assert await wallet.balance(customer.id) == 150000
         detail = await orders.order_detail(customer.id, result.order.id)
@@ -217,36 +230,32 @@ async def test_buy_with_wallet_delivers_and_is_idempotent(session_factory):
 async def test_reservation_blocks_second_buyer_and_expires(session_factory):
     async with session_factory() as session:
         shop, owner = await make_shop(session)
-        catalog, _cat, _p, variant = await make_variant(
-            session, shop, owner, stock=["only-one"]
-        )
+        catalog, _cat, _p, variant = await make_variant(session, shop, owner, stock=["only-one"])
         first = await make_customer(session, shop.id, 201)
         second = await make_customer(session, shop.id, 202)
         orders = OrderService(session, shop.id, CIPHER, reservation_ttl_minutes=15)
         variant_id = variant.id
-        checkout = await orders.buy_with_transfer(
-            first.id, variant_id, 1, idempotency_key="t-1"
-        )
+        checkout = await orders.buy_with_transfer(first.id, variant_id, 1, idempotency_key="t-1")
         intent_id = checkout.intent.id
         await session.commit()
         assert checkout.intent is not None and checkout.intent.code.startswith("NAP")
         assert await catalog.available_stock(variant_id) == 0
         with pytest.raises(OutOfStockError):
-            await orders.buy_with_transfer(
-                second.id, variant_id, 1, idempotency_key="t-2"
-            )
+            await orders.buy_with_transfer(second.id, variant_id, 1, idempotency_key="t-2")
         await session.rollback()
         # Force expiry, then stock returns and the order expires.
         from datetime import timedelta
 
-        from sell_bot.services.common import utcnow
-
         from sell_bot.db.models import PaymentIntent
+        from sell_bot.services.common import utcnow
 
         intent = await session.get(PaymentIntent, intent_id)
         intent.expires_at = utcnow() - timedelta(minutes=1)
-        for item in (await session.execute(select(__import__(
-            "sell_bot.db.models", fromlist=["StockItem"]).StockItem))).scalars():
+        for item in (
+            await session.execute(
+                select(__import__("sell_bot.db.models", fromlist=["StockItem"]).StockItem)
+            )
+        ).scalars():
             item.reserved_until = utcnow() - timedelta(minutes=1)
         await session.commit()
         stats = await orders.expire_stale()
@@ -258,14 +267,10 @@ async def test_reservation_blocks_second_buyer_and_expires(session_factory):
 async def test_transfer_reconcile_dedupe_and_topup(session_factory):
     async with session_factory() as session:
         shop, owner = await make_shop(session)
-        _c, _cat, _p, variant = await make_variant(
-            session, shop, owner, stock=["acc|pw"]
-        )
+        _c, _cat, _p, variant = await make_variant(session, shop, owner, stock=["acc|pw"])
         customer = await make_customer(session, shop.id)
         orders = OrderService(session, shop.id, CIPHER)
-        checkout = await orders.buy_with_transfer(
-            customer.id, variant.id, 1, idempotency_key="t-9"
-        )
+        checkout = await orders.buy_with_transfer(customer.id, variant.id, 1, idempotency_key="t-9")
         topup = await orders.create_topup_intent(customer.id, 80000)
         await session.commit()
         endpoint = MockGasEndpoint(
@@ -302,9 +307,7 @@ async def test_manual_delivery_flow(session_factory):
         wallet = WalletService(session, shop.id)
         await wallet.credit(customer.id, 100000, kind="topup", idempotency_key="seed-m")
         orders = OrderService(session, shop.id, CIPHER)
-        result = await orders.buy_with_wallet(
-            customer.id, variant.id, 1, idempotency_key="m-1"
-        )
+        result = await orders.buy_with_wallet(customer.id, variant.id, 1, idempotency_key="m-1")
         await session.commit()
         assert result.order.status == "awaiting_delivery"
         assert [o.id for o in await orders.awaiting_delivery_orders()] == [result.order.id]

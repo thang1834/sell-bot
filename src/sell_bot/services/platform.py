@@ -8,8 +8,8 @@ receiving account, the GAS endpoint and its encrypted shared secret.
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -59,8 +59,12 @@ class PlatformService:
         self._session.add(plan)
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "plan_created", target_type="service_plan",
-            target_id=str(plan.id), detail={"name": plan.name},
+            self._session,
+            actor,
+            "plan_created",
+            target_type="service_plan",
+            target_id=str(plan.id),
+            detail={"name": plan.name},
         )
         return plan
 
@@ -104,14 +108,21 @@ class PlatformService:
         if plan_id is not None:
             self._session.add(
                 ShopSubscription(
-                    shop_id=shop.id, plan_id=plan_id, status="trial",
-                    starts_at=now, ends_at=shop.plan_expires_at,
+                    shop_id=shop.id,
+                    plan_id=plan_id,
+                    status="trial",
+                    starts_at=now,
+                    ends_at=shop.plan_expires_at,
                 )
             )
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop.id), "shop_created", target_type="shop",
-            target_id=str(shop.id), detail={"slug": slug},
+            self._session,
+            replace(actor, shop_id=shop.id),
+            "shop_created",
+            target_type="shop",
+            target_id=str(shop.id),
+            detail={"slug": slug},
         )
         return shop
 
@@ -123,8 +134,11 @@ class PlatformService:
             shop.is_open = False
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop.id), "shop_locked" if locked else "shop_unlocked",
-            target_type="shop", target_id=str(shop.id),
+            self._session,
+            replace(actor, shop_id=shop.id),
+            "shop_locked" if locked else "shop_unlocked",
+            target_type="shop",
+            target_id=str(shop.id),
         )
         return shop
 
@@ -144,15 +158,21 @@ class PlatformService:
             shop.status = "trial" if trial else "active"
         self._session.add(
             ShopSubscription(
-                shop_id=shop.id, plan_id=plan_id,
+                shop_id=shop.id,
+                plan_id=plan_id,
                 status="trial" if trial else "active",
-                starts_at=now, ends_at=shop.plan_expires_at,
+                starts_at=now,
+                ends_at=shop.plan_expires_at,
             )
         )
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop.id), "shop_plan_assigned", target_type="shop",
-            target_id=str(shop.id), detail={"plan_id": plan_id, "days": days},
+            self._session,
+            replace(actor, shop_id=shop.id),
+            "shop_plan_assigned",
+            target_type="shop",
+            target_id=str(shop.id),
+            detail={"plan_id": plan_id, "days": days},
         )
         return shop
 
@@ -166,19 +186,21 @@ class PlatformService:
         actor.require(Role.PLATFORM_ADMIN)  # raises PermissionDenied
 
     async def attach_bot_token(
-        self, actor: Actor, shop_id: int, token: str,
+        self,
+        actor: Actor,
+        shop_id: int,
+        token: str,
         verifier: BotTokenVerifier | None = None,
     ) -> ShopBot:
         self._require_shop_manager(actor, shop_id)
         await get_shop(self._session, shop_id)
         bot_id, username = await (verifier or _default_verify_bot_token)(token.strip())
-        result = await self._session.execute(
-            select(ShopBot).where(ShopBot.shop_id == shop_id)
-        )
+        result = await self._session.execute(select(ShopBot).where(ShopBot.shop_id == shop_id))
         shop_bot = result.scalar_one_or_none()
         if shop_bot is None:
-            shop_bot = ShopBot(shop_id=shop_id, telegram_bot_id=bot_id, username=username,
-                               token_encrypted="")
+            shop_bot = ShopBot(
+                shop_id=shop_id, telegram_bot_id=bot_id, username=username, token_encrypted=""
+            )
             self._session.add(shop_bot)
         shop_bot.telegram_bot_id = bot_id
         shop_bot.username = username
@@ -186,14 +208,25 @@ class PlatformService:
         shop_bot.is_active = True
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop_id), "shop_bot_attached", target_type="shop",
-            target_id=str(shop_id), detail={"username": username},
+            self._session,
+            replace(actor, shop_id=shop_id),
+            "shop_bot_attached",
+            target_type="shop",
+            target_id=str(shop_id),
+            detail={"username": username},
         )
         return shop_bot
 
     async def set_payment_config(
-        self, actor: Actor, shop_id: int, *, bank_code: str, account_no: str,
-        account_name: str, gas_endpoint: str, gas_shared_secret: str,
+        self,
+        actor: Actor,
+        shop_id: int,
+        *,
+        bank_code: str,
+        account_no: str,
+        account_name: str,
+        gas_endpoint: str,
+        gas_shared_secret: str,
     ) -> ShopPaymentConfig:
         self._require_shop_manager(actor, shop_id)
         await get_shop(self._session, shop_id)
@@ -205,8 +238,11 @@ class PlatformService:
         config = result.scalar_one_or_none()
         if config is None:
             config = ShopPaymentConfig(
-                shop_id=shop_id, bank_code=bank_code, account_no=account_no,
-                account_name=account_name, gas_endpoint=gas_endpoint,
+                shop_id=shop_id,
+                bank_code=bank_code,
+                account_no=account_no,
+                account_name=account_name,
+                gas_endpoint=gas_endpoint,
                 gas_secret_encrypted="",
             )
             self._session.add(config)
@@ -218,8 +254,12 @@ class PlatformService:
         config.is_active = True
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop_id), "shop_payment_config_set", target_type="shop",
-            target_id=str(shop_id), detail={"bank_code": config.bank_code},
+            self._session,
+            replace(actor, shop_id=shop_id),
+            "shop_payment_config_set",
+            target_type="shop",
+            target_id=str(shop_id),
+            detail={"bank_code": config.bank_code},
         )
         return config
 
@@ -234,7 +274,9 @@ class PlatformService:
             return False
         result = await adapter.check_payment(
             PaymentCheckRequest(
-                shop_code=shop.slug, payment_code="PING000000", amount_vnd=1,
+                shop_code=shop.slug,
+                payment_code="PING000000",
+                amount_vnd=1,
                 created_after=utcnow(),
             ),
             endpoint=config.gas_endpoint,
@@ -267,13 +309,18 @@ class PlatformService:
         self._require_shop_manager(actor, shop_id)
         shop = await get_shop(self._session, shop_id)
         status = await self.onboarding_status(shop_id)
-        missing = [k for k in ("bot_attached", "payment_configured", "plan_active")
-                   if not status[k]]
+        missing = [
+            k for k in ("bot_attached", "payment_configured", "plan_active") if not status[k]
+        ]
         if missing:
             raise InvalidStateError(f"shop cannot open yet, missing: {', '.join(missing)}")
         shop.is_open = True
         await self._session.flush()
         await record_admin_action(
-            self._session, replace(actor, shop_id=shop_id), "shop_opened", target_type="shop", target_id=str(shop_id)
+            self._session,
+            replace(actor, shop_id=shop_id),
+            "shop_opened",
+            target_type="shop",
+            target_id=str(shop_id),
         )
         return shop

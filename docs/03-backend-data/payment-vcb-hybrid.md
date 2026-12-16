@@ -8,7 +8,7 @@ Quyết định: [ADR-0004](../adr/0004-vcb-hybrid-payment.md). Tiền thân là
 2. Khách thấy QR VietQR (mã ngân hàng 970436 — Vietcombank, số tài khoản nhận của shop, số tiền, nội dung là mã chuyển khoản) và chuyển khoản.
 3. Khách bấm Kiểm tra thanh toán, hoặc worker đối soát định kỳ các intent đang chờ: sell-bot gọi endpoint GAS của shop.
 4. GAS đăng nhập VCB bằng thông tin trong Script Properties của shop, lấy lịch sử giao dịch, trả về giao dịch khớp mã (nếu có).
-5. sell-bot ghi `bank_transactions` với dedupe theo mã giao dịch ngân hàng; khớp số tiền thì trong **một transaction**: đánh dấu intent đã khớp, cộng ví qua sổ cái (nạp) hoặc xuất kho + giao hàng (mua). GAS trả trùng bao nhiêu lần cũng chỉ xử lý một lần.
+5. sell-bot ghi `payment_transactions` với dedupe theo mã giao dịch ngân hàng; khớp số tiền thì trong **một transaction**: đánh dấu intent đã khớp, cộng ví qua sổ cái (nạp) hoặc xuất kho + giao hàng (mua). GAS trả trùng bao nhiêu lần cũng chỉ xử lý một lần.
 6. Không khớp/hết hạn: intent hết hạn, thả giữ hàng. Chuyển khoản sai mã, thiếu hoặc thừa tiền vào hàng chờ đối soát thủ công của shop.
 
 ## Hợp đồng endpoint GAS
@@ -49,7 +49,7 @@ Phản hồi GAS:
 | Điểm yếu cũ | Thiết kế sell-bot |
 |---|---|
 | Chỉ lấy một trang giao dịch gần nhất, dễ sót khi đông khách | GAS trả giao dịch khớp mã cụ thể; sell-bot hỏi lại theo intent đang chờ và đối soát thủ công phần sót, ghi nhận giới hạn này khi vận hành |
-| Không lưu mã giao dịch ngân hàng, đối soát trùng giao/cộng hai lần | `bank_transactions` duy nhất theo (shop, mã giao dịch) + idempotency sổ cái |
+| Không lưu mã giao dịch ngân hàng, đối soát trùng giao/cộng hai lần | `payment_transactions` duy nhất theo (shop, mã giao dịch) + idempotency sổ cái |
 | Đánh dấu đã giao trước khi giao kho/cộng ví | Một transaction: khớp thanh toán, xuất kho/cộng ví, giao hàng |
 | Không giữ hàng khi chờ thanh toán | Reservation có hạn, thả tự động |
 | Ví sửa số dư trực tiếp | Sổ cái append-only ([wallet-and-ledger.md](wallet-and-ledger.md)) |

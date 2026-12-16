@@ -20,9 +20,7 @@ class WalletService:
 
     async def get_or_create_wallet(self, customer_id: int) -> Wallet:
         wallet = await self._session.scalar(
-            select(Wallet).where(
-                Wallet.shop_id == self._shop_id, Wallet.customer_id == customer_id
-            )
+            select(Wallet).where(Wallet.shop_id == self._shop_id, Wallet.customer_id == customer_id)
         )
         if wallet is None:
             wallet = Wallet(shop_id=self._shop_id, customer_id=customer_id, balance_vnd=0)
@@ -43,8 +41,15 @@ class WalletService:
         )
 
     async def apply(
-        self, customer_id: int, amount_vnd: int, *, kind: str, idempotency_key: str,
-        ref_type: str = "", ref_id: str = "", note: str = "",
+        self,
+        customer_id: int,
+        amount_vnd: int,
+        *,
+        kind: str,
+        idempotency_key: str,
+        ref_type: str = "",
+        ref_id: str = "",
+        note: str = "",
     ) -> tuple[LedgerEntry, bool]:
         """Apply one ledger movement. Returns (entry, created)."""
         if amount_vnd == 0:
@@ -74,9 +79,16 @@ class WalletService:
             )
         await self._session.refresh(wallet)
         entry = LedgerEntry(
-            shop_id=self._shop_id, wallet_id=wallet.id, customer_id=customer_id,
-            amount_vnd=amount_vnd, balance_after_vnd=wallet.balance_vnd, kind=kind,
-            ref_type=ref_type, ref_id=ref_id, idempotency_key=idempotency_key, note=note,
+            shop_id=self._shop_id,
+            wallet_id=wallet.id,
+            customer_id=customer_id,
+            amount_vnd=amount_vnd,
+            balance_after_vnd=wallet.balance_vnd,
+            kind=kind,
+            ref_type=ref_type,
+            ref_id=ref_id,
+            idempotency_key=idempotency_key,
+            note=note,
         )
         self._session.add(entry)
         await self._session.flush()

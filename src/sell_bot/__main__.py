@@ -11,8 +11,12 @@ from sell_bot.bot.app import build_fleet, run_polling, run_webhook
 from sell_bot.cache import create_redis
 from sell_bot.config import TelegramMode, get_settings
 from sell_bot.crypto import SecretCipher
+from sell_bot.db.models import Customer
 from sell_bot.db.session import create_engine, create_session_factory
 from sell_bot.logging_setup import setup_logging
+from sell_bot.payments.gas import GasPaymentAdapter
+from sell_bot.services.notifications import shop_member_telegram_ids
+from sell_bot.services.worker import run_worker_loop
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +45,54 @@ async def _run() -> None:
     cipher = SecretCipher(settings.master_key_bytes)
     try:
         fleet = await build_fleet(settings, session_factory, redis, cipher)
-        if settings.telegram_mode is TelegramMode.WEBHOOK:
-            await run_webhook(settings, fleet)
-        else:
-            await run_polling(fleet)
+        bots_by_shop = {
+            shop_id: bot
+            for bot in fleet.bots
+            for bot_id, shop_id in fleet.bot_shop_map.items()
+            if bot.id == bot_id and shop_id is not None
+        }
+
+        async def notify(shop_id, customer_id, result):
+            bot = bots_by_shop.get(shop_id)
+            if bot is None:
+                return
+            async with session_factory() as session:
+                owner_ids = await shop_member_telegram_ids(session, shop_id)
+                customer = await session.get(Customer, customer_id) if customer_id else None
+            for event in result.events:
+                for telegram_id in owner_ids:
+                    try:
+                        await bot.send_message(telegram_id, event.text)
+                    except Exception:
+                        logger.info("owner notify skipped shop=%s", shop_id)
+            if customer is not None and result.contents:
+                text = "\n".join(
+                    [f"Đơn #{result.order.id} đã giao"]
+                    + [f"<code>{content}</code>" for content in result.contents]
+                )
+                try:
+                    await bot.send_message(customer.telegram_user_id, text)
+                except Exception:
+                    logger.info("delivery notify skipped shop=%s", shop_id)
+
+        worker = asyncio.create_task(
+            run_worker_loop(
+                session_factory,
+                cipher,
+                GasPaymentAdapter(),
+                interval_seconds=settings.reconciliation_interval_seconds,
+                notify=notify,
+                reservation_ttl_minutes=settings.stock_reservation_ttl_minutes,
+                payment_ttl_minutes=settings.payment_intent_ttl_minutes,
+            )
+        )
+        try:
+            if settings.telegram_mode is TelegramMode.WEBHOOK:
+                await run_webhook(settings, fleet)
+            else:
+                await run_polling(fleet)
+        finally:
+            worker.cancel()
     finally:
         await engine.dispose()
         await redis.aclose()

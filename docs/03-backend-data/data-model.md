@@ -18,8 +18,8 @@ PostgreSQL là nguồn sự thật. Mọi bảng nghiệp vụ có `shop_id`, `c
 | Bảng | Trường chính | Ghi chú |
 |---|---|---|
 | `customers` | shop_id, telegram_user_id, display_name, username, language, is_blocked, referral_code | Duy nhất theo (shop_id, telegram_user_id) |
-| `wallets` | shop_id, customer_id, balance | Số dư cache suy ra từ sổ cái, chỉ service ví được ghi |
-| `wallet_ledger` | shop_id, wallet_id, amount, balance_after, kind, ref_type, ref_id, idempotency_key | Append-only, không sửa/xoá; duy nhất idempotency_key |
+| `wallets` | shop_id, customer_id, balance_vnd | Số dư cache suy ra từ sổ cái, chỉ service ví được ghi |
+| `ledger_entries` | shop_id, wallet_id, amount, balance_after, kind, ref_type, ref_id, idempotency_key | Append-only, không sửa/xoá; duy nhất idempotency_key |
 
 ## Danh mục và kho
 
@@ -38,7 +38,7 @@ PostgreSQL là nguồn sự thật. Mọi bảng nghiệp vụ có `shop_id`, `c
 | `order_items` | shop_id, order_id, variant_id, qty, unit_price, warranty_expires_at | Giá chốt tại thời điểm đặt |
 | `deliveries` | shop_id, order_item_id, stock_item_id, delivered_at, replaced_by_delivery_id | Đổi bảo hành tạo delivery mới, không sửa cũ |
 | `payment_intents` | shop_id, customer_id, order_id (nullable khi nạp ví), kind (order/topup), code, amount, status (pending/matched/expired/manual_review), expires_at | Mã chuyển khoản duy nhất trong shop và còn hiệu lực |
-| `bank_transactions` | shop_id, bank_tx_id, amount, description, transacted_at, matched_intent_id | Duy nhất (shop_id, bank_tx_id) để dedupe đối soát |
+| `payment_transactions` | shop_id, bank_tx_id, amount, description, transacted_at, matched_intent_id | Duy nhất (shop_id, bank_tx_id) để dedupe đối soát |
 
 ## Vận hành
 
@@ -54,5 +54,5 @@ PostgreSQL là nguồn sự thật. Mọi bảng nghiệp vụ có `shop_id`, `c
 ## Ràng buộc quan trọng
 
 - Không bán trùng: chuyển `stock_items` sang reserved/sold bằng cập nhật có điều kiện trong transaction ([stock-and-reservation.md](stock-and-reservation.md)).
-- Không cộng ví trùng: `bank_transactions` duy nhất theo mã giao dịch và `wallet_ledger.idempotency_key` duy nhất.
+- Không cộng ví trùng: `payment_transactions` duy nhất theo mã giao dịch và `ledger_entries.idempotency_key` duy nhất.
 - Không lẫn tenant: khoá ngoại và truy vấn luôn kèm `shop_id`; kiểm thử cách ly bắt buộc.

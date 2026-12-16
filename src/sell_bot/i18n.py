@@ -48,6 +48,115 @@ STRINGS: dict[str, dict[str, str]] = {
     },
 }
 
+STRINGS.update(
+    {
+        "btn_prev": {"vi": "‹ Trước", "en": "‹ Prev"},
+        "btn_next": {"vi": "Sau ›", "en": "Next ›"},
+        "btn_home": {"vi": "Menu chính", "en": "Main menu"},
+        "btn_back": {"vi": "‹ Quay lại", "en": "‹ Back"},
+        "btn_search": {"vi": "Tìm kiếm", "en": "Search"},
+        "btn_in_stock": {"vi": "Chỉ còn hàng", "en": "In stock only"},
+        "btn_cancel": {"vi": "Huỷ", "en": "Cancel"},
+        "btn_check_payment": {"vi": "Kiểm tra thanh toán", "en": "Check payment"},
+        "btn_pay_wallet": {"vi": "Thanh toán bằng ví", "en": "Pay with wallet"},
+        "btn_pay_qr": {"vi": "Chuyển khoản QR", "en": "Bank transfer QR"},
+        "categories_title": {
+            "vi": "Trang chủ › Danh mục\nChọn danh mục:",
+            "en": "Home › Categories\nPick a category:",
+        },
+        "no_categories": {
+            "vi": "Shop chưa có danh mục nào.",
+            "en": "This shop has no categories yet.",
+        },
+        "products_title": {
+            "vi": "Trang chủ › {category}\nTrang {page}/{pages}",
+            "en": "Home › {category}\nPage {page}/{pages}",
+        },
+        "no_products": {"vi": "Chưa có sản phẩm nào.", "en": "No products yet."},
+        "out_of_stock": {"vi": "Hết hàng", "en": "Out of stock"},
+        "in_stock_count": {"vi": "Còn {count}", "en": "{count} left"},
+        "manual_delivery": {"vi": "Giao tay", "en": "Manual delivery"},
+        "auto_delivery": {"vi": "Giao tự động", "en": "Instant delivery"},
+        "choose_variant": {"vi": "Chọn biến thể:", "en": "Choose a variant:"},
+        "choose_qty": {"vi": "Chọn số lượng:", "en": "Choose quantity:"},
+        "confirm_title": {
+            "vi": "Xác nhận mua\n{product} — {variant}\nSố lượng: {qty}\nĐơn giá: {price}\nTổng tiền: {total}\nSố dư ví: {balance}\nSố dư sau khi trừ: {after}",
+            "en": "Confirm purchase\n{product} — {variant}\nQuantity: {qty}\nUnit price: {price}\nTotal: {total}\nWallet balance: {balance}\nBalance after: {after}",
+        },
+        "insufficient_balance": {
+            "vi": "Số dư ví không đủ, vui lòng nạp thêm hoặc chuyển khoản QR.",
+            "en": "Wallet balance is not enough; top up or pay by QR transfer.",
+        },
+        "pay_qr_title": {
+            "vi": "Chuyển khoản {amount}\nMã chuyển khoản: <code>{code}</code>\nHạn thanh toán: {expires} (còn {minutes} phút)\nQuét QR hoặc chuyển đúng số tiền và nội dung mã.",
+            "en": "Transfer {amount}\nPayment code: <code>{code}</code>\nPay before: {expires} ({minutes} min left)\nScan the QR or transfer the exact amount with this code.",
+        },
+        "payment_not_found": {
+            "vi": "Chưa thấy giao dịch khớp mã. Nếu bạn vừa chuyển, chờ ít phút rồi kiểm tra lại.",
+            "en": "No matching transfer yet. If you just paid, wait a few minutes and check again.",
+        },
+        "topup_title": {
+            "vi": "Nạp tiền vào ví\nSố dư hiện tại: {balance}\nChọn số tiền hoặc gửi số tiền muốn nạp.",
+            "en": "Top up wallet\nCurrent balance: {balance}\nPick an amount or send the amount.",
+        },
+        "topup_success": {
+            "vi": "Nạp ví thành công {amount}. Số dư mới: {balance}.",
+            "en": "Top-up of {amount} succeeded. New balance: {balance}.",
+        },
+        "wallet_title": {
+            "vi": "Ví của bạn tại shop này: {balance}",
+            "en": "Your wallet at this shop: {balance}",
+        },
+        "delivered_title": {
+            "vi": "Đơn #{order} đã giao\n{product} — {variant}\nHạn bảo hành: {warranty}",
+            "en": "Order #{order} delivered\n{product} — {variant}\nWarranty until: {warranty}",
+        },
+        "awaiting_delivery": {
+            "vi": "Đơn #{order} đã thanh toán, đang chờ shop giao tay. Bạn sẽ nhận thông báo khi giao xong.",
+            "en": "Order #{order} is paid and awaiting manual delivery. We will notify you.",
+        },
+        "orders_title": {
+            "vi": "Đơn hàng của tôi (trang {page}/{pages})",
+            "en": "My orders (page {page}/{pages})",
+        },
+        "no_orders": {"vi": "Bạn chưa có đơn nào.", "en": "You have no orders yet."},
+        "order_detail": {
+            "vi": "Đơn #{order}\n{product} — {variant} x{qty}\nTổng tiền: {total}\nTrạng thái: {status}\nHạn bảo hành: {warranty}",
+            "en": "Order #{order}\n{product} — {variant} x{qty}\nTotal: {total}\nStatus: {status}\nWarranty until: {warranty}",
+        },
+        "search_prompt": {
+            "vi": "Gửi tên sản phẩm cần tìm.",
+            "en": "Send the product name to search.",
+        },
+        "amount_prompt": {
+            "vi": "Gửi số tiền muốn nạp (ví dụ 100000).",
+            "en": "Send the top-up amount (e.g. 100000).",
+        },
+        "invalid_amount": {"vi": "Số tiền không hợp lệ.", "en": "Invalid amount."},
+        "shop_closed": {
+            "vi": "Shop đang tạm ngừng bán, mời bạn quay lại sau.",
+            "en": "This shop is temporarily closed.",
+        },
+        "support_title": {
+            "vi": "Bảo hành/Hỗ trợ: mở Đơn hàng của tôi, chọn đơn cần hỗ trợ. Ticket bảo hành sẽ có ở giai đoạn sau.",
+            "en": "Warranty/Support: open My orders and pick the order. Warranty tickets arrive in the next phase.",
+        },
+        "cancelled": {
+            "vi": "Đã huỷ đơn và thả giữ hàng.",
+            "en": "Order cancelled and stock released.",
+        },
+        "admin_only": {
+            "vi": "Lệnh này dành cho chủ shop/nhân viên shop.",
+            "en": "This command is for shop owners/staff.",
+        },
+        "done": {"vi": "Đã xong: {detail}", "en": "Done: {detail}"},
+        "error_generic": {
+            "vi": "Không thực hiện được: {detail}",
+            "en": "Could not complete: {detail}",
+        },
+    }
+)
+
 SUPPORTED_LANGUAGES = ("vi", "en")
 
 

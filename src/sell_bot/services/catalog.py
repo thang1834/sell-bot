@@ -60,9 +60,7 @@ class CatalogService:
 
     # -- Categories / products / variants ----------------------------------
 
-    async def create_category(
-        self, actor: Actor, name: str, sort_order: int = 0
-    ) -> Category:
+    async def create_category(self, actor: Actor, name: str, sort_order: int = 0) -> Category:
         self._require_manager(actor)
         shop = await get_shop(self._session, self._shop_id)
         await enforce_limit(self._session, shop, "max_categories", Category)
@@ -70,7 +68,10 @@ class CatalogService:
         self._session.add(category)
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "category_created", target_type="category",
+            self._session,
+            actor,
+            "category_created",
+            target_type="category",
             target_id=str(category.id),
         )
         return category
@@ -79,23 +80,23 @@ class CatalogService:
         stmt = select(Category).where(Category.shop_id == self._shop_id)
         if visible_only:
             stmt = stmt.where(Category.is_visible.is_(True))
-        result = await self._session.execute(
-            stmt.order_by(Category.sort_order, Category.id)
-        )
+        result = await self._session.execute(stmt.order_by(Category.sort_order, Category.id))
         return list(result.scalars())
 
     async def get_category(self, category_id: int) -> Category:
         category = await self._session.scalar(
-            select(Category).where(
-                Category.shop_id == self._shop_id, Category.id == category_id
-            )
+            select(Category).where(Category.shop_id == self._shop_id, Category.id == category_id)
         )
         if category is None:
             raise NotFoundError("category not found")
         return category
 
     async def create_product(
-        self, actor: Actor, category_id: int, name: str, description: str = "",
+        self,
+        actor: Actor,
+        category_id: int,
+        name: str,
+        description: str = "",
         sort_order: int = 0,
     ) -> Product:
         self._require_manager(actor)
@@ -103,13 +104,19 @@ class CatalogService:
         shop = await get_shop(self._session, self._shop_id)
         await enforce_limit(self._session, shop, "max_products", Product)
         product = Product(
-            shop_id=self._shop_id, category_id=category_id, name=name.strip(),
-            description=description.strip(), sort_order=sort_order,
+            shop_id=self._shop_id,
+            category_id=category_id,
+            name=name.strip(),
+            description=description.strip(),
+            sort_order=sort_order,
         )
         self._session.add(product)
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "product_created", target_type="product",
+            self._session,
+            actor,
+            "product_created",
+            target_type="product",
             target_id=str(product.id),
         )
         return product
@@ -123,26 +130,44 @@ class CatalogService:
         return product
 
     async def create_variant(
-        self, actor: Actor, product_id: int, *, price_vnd: int, label: str = "",
-        duration_label: str = "", duration_days: int | None = None,
-        warranty_kind: str = "none", warranty_days: int | None = None,
-        delivery_kind: str = "account", max_qty_per_order: int = 10, sort_order: int = 0,
+        self,
+        actor: Actor,
+        product_id: int,
+        *,
+        price_vnd: int,
+        label: str = "",
+        duration_label: str = "",
+        duration_days: int | None = None,
+        warranty_kind: str = "none",
+        warranty_days: int | None = None,
+        delivery_kind: str = "account",
+        max_qty_per_order: int = 10,
+        sort_order: int = 0,
     ) -> Variant:
         self._require_manager(actor)
         await self.get_product(product_id)
         shop = await get_shop(self._session, self._shop_id)
         await enforce_limit(self._session, shop, "max_variants", Variant)
         variant = Variant(
-            shop_id=self._shop_id, product_id=product_id, price_vnd=price_vnd,
-            label=label.strip(), duration_label=duration_label.strip(),
-            duration_days=duration_days, warranty_kind=warranty_kind,
-            warranty_days=warranty_days, delivery_kind=delivery_kind,
-            max_qty_per_order=max_qty_per_order, sort_order=sort_order,
+            shop_id=self._shop_id,
+            product_id=product_id,
+            price_vnd=price_vnd,
+            label=label.strip(),
+            duration_label=duration_label.strip(),
+            duration_days=duration_days,
+            warranty_kind=warranty_kind,
+            warranty_days=warranty_days,
+            delivery_kind=delivery_kind,
+            max_qty_per_order=max_qty_per_order,
+            sort_order=sort_order,
         )
         self._session.add(variant)
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "variant_created", target_type="variant",
+            self._session,
+            actor,
+            "variant_created",
+            target_type="variant",
             target_id=str(variant.id),
         )
         return variant
@@ -196,7 +221,9 @@ class CatalogService:
     async def available_stock(self, variant_id: int) -> int:
         await self.release_expired_reservations()
         count = await self._session.scalar(
-            select(func.count()).select_from(StockItem).where(
+            select(func.count())
+            .select_from(StockItem)
+            .where(
                 StockItem.shop_id == self._shop_id,
                 StockItem.variant_id == variant_id,
                 StockItem.status == "available",
@@ -204,9 +231,7 @@ class CatalogService:
         )
         return int(count or 0)
 
-    async def import_stock(
-        self, actor: Actor, variant_id: int, lines: list[str]
-    ) -> ImportResult:
+    async def import_stock(self, actor: Actor, variant_id: int, lines: list[str]) -> ImportResult:
         self._require_manager(actor)
         variant = await self.get_variant(variant_id)
         if variant.delivery_kind == "manual":
@@ -238,16 +263,22 @@ class CatalogService:
             seen.add(digest)
             self._session.add(
                 StockItem(
-                    shop_id=self._shop_id, variant_id=variant_id,
-                    content_encrypted=self._cipher.encrypt(line), content_hash=digest,
+                    shop_id=self._shop_id,
+                    variant_id=variant_id,
+                    content_encrypted=self._cipher.encrypt(line),
+                    content_hash=digest,
                     status="available",
                 )
             )
             added += 1
         await self._session.flush()
         await record_admin_action(
-            self._session, actor, "stock_imported", target_type="variant",
-            target_id=str(variant_id), detail={"added": added, "duplicates": duplicates},
+            self._session,
+            actor,
+            "stock_imported",
+            target_type="variant",
+            target_id=str(variant_id),
+            detail={"added": added, "duplicates": duplicates},
         )
         return ImportResult(added=added, duplicates=duplicates, blank=blank)
 
@@ -267,30 +298,28 @@ class CatalogService:
         variants = await self.list_variants(product_id)
         counts = await self.stock_counts()
         stock = {
-            v.id: (None if v.delivery_kind == "manual" else counts.get(v.id, 0))
-            for v in variants
+            v.id: (None if v.delivery_kind == "manual" else counts.get(v.id, 0)) for v in variants
         }
         return ProductCard(product=product, variants=variants, stock_by_variant=stock)
 
     async def browse_products(
-        self, *, category_id: int | None = None, query: str = "", in_stock_only: bool = False,
-        page: int = 1, page_size: int = PAGE_SIZE,
+        self,
+        *,
+        category_id: int | None = None,
+        query: str = "",
+        in_stock_only: bool = False,
+        page: int = 1,
+        page_size: int = PAGE_SIZE,
     ) -> Page:
         await self.release_expired_reservations()
-        stmt = select(Product).where(
-            Product.shop_id == self._shop_id, Product.is_visible.is_(True)
-        )
+        stmt = select(Product).where(Product.shop_id == self._shop_id, Product.is_visible.is_(True))
         if category_id is not None:
             stmt = stmt.where(Product.category_id == category_id)
         if query.strip():
             pattern = f"%{query.strip()}%"
             stmt = stmt.where(or_(Product.name.ilike(pattern), Product.description.ilike(pattern)))
         products = list(
-            (
-                await self._session.execute(
-                    stmt.order_by(Product.sort_order, Product.id)
-                )
-            ).scalars()
+            (await self._session.execute(stmt.order_by(Product.sort_order, Product.id))).scalars()
         )
         cards = [await self.product_card(product.id) for product in products]
         cards = [card for card in cards if card.variants]
@@ -301,8 +330,10 @@ class CatalogService:
         page = min(max(page, 1), total_pages)
         start = (page - 1) * page_size
         return Page(
-            items=cards[start : start + page_size], page=page,
-            total_pages=total_pages, total=total,
+            items=cards[start : start + page_size],
+            page=page,
+            total_pages=total_pages,
+            total=total,
         )
 
 
@@ -329,6 +360,12 @@ def warranty_expiry(variant: Variant, delivered_at=None):
 
 
 __all__ = [
-    "PAGE_SIZE", "CatalogService", "ImportResult", "Page", "ProductCard",
-    "aware", "warranty_expiry", "warranty_label",
+    "PAGE_SIZE",
+    "CatalogService",
+    "ImportResult",
+    "Page",
+    "ProductCard",
+    "aware",
+    "warranty_expiry",
+    "warranty_label",
 ]

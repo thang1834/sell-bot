@@ -6,7 +6,7 @@ Sản phẩm điển hình: tài khoản riêng, slot team/family, key kích ho�
 
 ## Trạng thái
 
-**GĐ0 (tính năng 1–8) đã triển khai, chưa deploy production.** Khung multibot aiogram 3 (polling dev/webhook production), PostgreSQL + Alembic migration đầu tiên, Redis FSM/cache/rate-limit, người dùng theo shop + chọn ngôn ngữ vi/en, phân quyền 3 vai + audit log, mã hoá bí mật AES-GCM, Docker Compose + CI, payment adapter ký HMAC với mock GAS. Chưa có catalog/kho/ví/đơn (GĐ1) và chưa kiểm chứng với Telegram/PostgreSQL/Redis thật ngoài CI.
+**GĐ0 (1–8) và GĐ1 (9–24) đã triển khai, chưa deploy production.** Quản trị nền tảng/gói dịch vụ/giới hạn, onboarding shop (token bot mã hoá + kiểm tra getMe, VietQR, GAS ký HMAC), danh mục/sản phẩm/biến thể/kho mã hoá, thẻ sản phẩm tìm kiếm/phân trang, giữ hàng chống bán trùng, ví + sổ cái, nạp QR và đối soát VCB qua GAS chống trùng giao dịch, mua bằng ví/chuyển khoản, giao tự động/giao tay, đơn hàng của tôi, thông báo chủ shop và worker đối soát. Chưa kiểm chứng với Telegram/PostgreSQL/Redis/GAS thật ngoài CI và mock.
 
 Chạy local: tạo `.env` từ [.env.example](.env.example) với giá trị thật, `pip install -e ".[dev]"`, `alembic upgrade head`, rồi `python -m sell_bot`. Hoặc `docker compose up --build` (app + PostgreSQL + Redis, có healthcheck). Kiểm thử: `pytest`, `ruff check src tests scripts migrations`, `python scripts/check_links.py`.
 

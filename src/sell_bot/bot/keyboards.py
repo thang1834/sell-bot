@@ -35,3 +35,40 @@ def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
         )
     )
     return builder.as_markup()
+
+
+def two_column(buttons: list[tuple[str, str]]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for index in range(0, len(buttons), 2):
+        row = [
+            InlineKeyboardButton(text=text, callback_data=data)
+            for text, data in buttons[index : index + 2]
+        ]
+        builder.row(*row)
+    return builder.as_markup()
+
+
+def with_rows(
+    buttons: list[tuple[str, str]], extra_rows: list[list[tuple[str, str]]]
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for index in range(0, len(buttons), 2):
+        builder.row(
+            *[
+                InlineKeyboardButton(text=text, callback_data=data)
+                for text, data in buttons[index : index + 2]
+            ]
+        )
+    for row in extra_rows:
+        builder.row(*[InlineKeyboardButton(text=text, callback_data=data) for text, data in row])
+    return builder.as_markup()
+
+
+def pagination_row(page: int, total_pages: int, prefix: str, language: str):
+    row = []
+    if page > 1:
+        row.append((translate("btn_prev", language), f"{prefix}:{page - 1}"))
+    row.append((f"{page}/{total_pages}", "noop"))
+    if page < total_pages:
+        row.append((translate("btn_next", language), f"{prefix}:{page + 1}"))
+    return row
