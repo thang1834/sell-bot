@@ -10,6 +10,8 @@ Sản phẩm điển hình: tài khoản riêng, slot team/family, key kích ho�
 
 **Chưa bật/kiểm chứng thật:** VCB trực tiếp mặc định tắt (cần `VCB_DIRECT_ENABLED`, shop chọn adapter, hằng số giao thức trong `.env` do operator xác nhận với ngân hàng thật; captcha không tự giải, lỗi thì fallback GAS); thẻ/crypto chỉ có cấu hình tắt mặc định, chưa tích hợp nhà cung cấp vì chưa có nhu cầu/điều kiện pháp lý; Mini App cần domain HTTPS công khai khi deploy (`MINI_APP_BASE_URL`); Stars/API/webhook chưa kiểm chứng với Telegram/hệ ngoài thật; chưa kiểm chứng PostgreSQL/Redis/GAS thật ngoài CI và mock; pg_dump/pg_restore thật chưa chạy.
 
+Gói deploy thử một shop đã sẵn sàng (chưa deploy thật): `deploy/` compose production + Caddy HTTPS + `install.sh` idempotent sinh secret vào `.env`, `gas-reconciler/` Apps Script đối soát VCB từng shop ký HMAC, `scripts/seed_trial_shop.py` dữ liệu thử idempotent, `scripts/smoke_test.py` kiểm tra sau deploy — checklist từng bước ở [docs/06-operations-customers/deployment.md](docs/06-operations-customers/deployment.md).
+
 Chạy local: tạo `.env` từ [.env.example](.env.example) với giá trị thật, `pip install -e ".[dev]"`, `alembic upgrade head`, rồi `python -m sell_bot`. Hoặc `docker compose up --build` (app + PostgreSQL + Redis, có healthcheck). Kiểm thử: `pytest`, `ruff check src tests scripts migrations`, `python scripts/check_links.py`.
 
 Quyết định đã chốt (16/12/2026):
