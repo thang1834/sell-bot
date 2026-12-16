@@ -1,0 +1,19 @@
+# HTTPS reverse proxy for Telegram webhooks, the Mini App and the public
+# API. DOMAIN comes from ../.env; DNS for it must point at this VPS before
+# Caddy can obtain a Let's Encrypt certificate.
+{$DOMAIN} {
+	encode gzip
+
+	# Telegram webhook updates and Mini App payloads are small.
+	request_body {
+		max_size 2MB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	reverse_proxy app:8080
+}

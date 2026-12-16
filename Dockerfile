@@ -8,6 +8,7 @@ COPY src ./src
 RUN pip install . && useradd --create-home appuser
 
 COPY migrations ./migrations
+COPY scripts ./scripts
 COPY alembic.ini ./
 
 USER appuser

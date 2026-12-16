@@ -1,0 +1,77 @@
+# Production stack for one VPS: app + PostgreSQL + Redis + Caddy HTTPS.
+# Run from the repo root: docker compose --env-file .env \
+#   -f deploy/docker-compose.prod.yml up -d
+# Secrets come from ../.env (created by deploy/install.sh, never committed).
+# PostgreSQL and Redis publish no ports; only Caddy faces the internet.
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://sell_bot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/sell_bot
+      REDIS_URL: redis://redis:6379/0
+      TELEGRAM_MODE: webhook
+      WEBHOOK_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      MINI_APP_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      WEBHOOK_HOST: 0.0.0.0
+      WEBHOOK_PORT: "8080"
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sell_bot
+      POSTGRES_USER: sell_bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sell_bot -d sell_bot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:
