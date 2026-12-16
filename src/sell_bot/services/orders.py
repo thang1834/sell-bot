@@ -22,6 +22,7 @@ from sell_bot.crypto import SecretCipher
 from sell_bot.db.models import (
     Customer,
     Delivery,
+    ManualReconciliationCase,
     Order,
     OrderItem,
     PaymentIntent,
@@ -552,6 +553,25 @@ class OrderService:
             return None
         if result.amount_vnd is None or result.amount_vnd < intent.amount_vnd:
             intent.status = "manual_review"
+            existing_case = await self._session.scalar(
+                select(ManualReconciliationCase).where(
+                    ManualReconciliationCase.shop_id == self._shop_id,
+                    ManualReconciliationCase.bank_tx_id == result.bank_tx_id,
+                )
+            )
+            if existing_case is None:
+                self._session.add(
+                    ManualReconciliationCase(
+                        shop_id=self._shop_id,
+                        bank_tx_id=result.bank_tx_id,
+                        amount_vnd=result.amount_vnd or 0,
+                        description=result.description,
+                        payment_code=intent.code,
+                        customer_id=intent.customer_id,
+                        payment_intent_id=intent.id,
+                        status="open",
+                    )
+                )
             await self._session.flush()
             return None
         # Dedupe anchor: one bank transaction is recorded once per shop.
@@ -617,6 +637,55 @@ class OrderService:
         return await self._session.scalar(
             select(Order).where(Order.shop_id == self._shop_id, Order.id == order_id)
         )
+
+    async def apply_manual_payment(
+        self, intent: PaymentIntent, *, bank_tx_id: str, amount_vnd: int, description: str = ""
+    ) -> CheckoutResult:
+        """Fulfil an intent from a manually verified bank transaction (34).
+
+        The bank transaction row is the dedupe anchor, exactly like the
+        automatic GAS path; a second attempt returns already_processed.
+        """
+        if intent.status == "matched":
+            return CheckoutResult(
+                order=await self._order_or_none(intent.order_id),
+                intent=intent,
+                already_processed=True,
+            )
+        tx = PaymentTransaction(
+            shop_id=self._shop_id,
+            bank_tx_id=bank_tx_id,
+            payment_intent_id=intent.id,
+            amount_vnd=amount_vnd,
+            description=description,
+        )
+        self._session.add(tx)
+        try:
+            await self._session.flush()
+        except IntegrityError:
+            await self._session.rollback()
+            return CheckoutResult(
+                order=await self._order_or_none(intent.order_id),
+                intent=intent,
+                already_processed=True,
+            )
+        intent.status = "matched"
+        intent.matched_at = utcnow()
+        await self._session.flush()
+        if intent.kind == "topup":
+            await self._wallet.credit(
+                intent.customer_id,
+                amount_vnd,
+                kind="topup_manual",
+                idempotency_key=f"bank_tx:{bank_tx_id}",
+                ref_type="payment_intent",
+                ref_id=str(intent.id),
+            )
+            return CheckoutResult(order=None, intent=intent)
+        order = await self._order_or_none(intent.order_id)
+        fulfilled = await self._fulfil_paid_order(order)
+        fulfilled.intent = intent
+        return fulfilled
 
     async def pending_intents(self, limit: int = 50) -> list[PaymentIntent]:
         result = await self._session.execute(
