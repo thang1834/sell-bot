@@ -161,6 +161,7 @@ class Customer(Base, ShopScopedMixin, TimestampMixin):
     language: Mapped[str] = mapped_column(String(5), nullable=False, default="vi")
     language_chosen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    broadcast_opt_out: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     referral_code: Mapped[str | None] = mapped_column(String(50))
 
     __table_args__ = (
@@ -288,6 +289,7 @@ class Variant(Base, ShopScopedMixin, TimestampMixin):
     delivery_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="account")
     price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
     max_qty_per_order: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    max_qty_per_customer: Mapped[int | None] = mapped_column(Integer)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     __table_args__ = (
@@ -350,6 +352,7 @@ class Order(Base, ShopScopedMixin, TimestampMixin):
     total_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
     discount_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False, default="transfer")
+    promo_code_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -398,6 +401,8 @@ class StockItem(Base, ShopScopedMixin, TimestampMixin):
     reserved_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sold_order_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    void_reason: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         UniqueConstraint(
             "shop_id", "variant_id", "content_hash", name="uq_stock_shop_variant_hash"
@@ -443,6 +448,13 @@ class Delivery(Base, ShopScopedMixin, TimestampMixin):
     warranty_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     replaced_by_delivery_id: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="delivered")
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('delivered','replaced','refunded')", name="ck_deliveries_status"
+        ),
+        Index("ix_deliveries_shop_order", "shop_id", "order_id"),
+    )
 
 
 class PaymentIntent(Base, ShopScopedMixin, TimestampMixin):
@@ -483,3 +495,185 @@ class PaymentTransaction(Base, ShopScopedMixin, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     transacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("shop_id", "bank_tx_id", name="uq_payment_tx_shop_bank_tx"),)
+
+
+# -- Phase 2: operations (features 25-36) ------------------------------------
+
+
+class PromoCode(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "promo_codes"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # percent | fixed
+    value: Mapped[int] = mapped_column(Integer, nullable=False)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_uses: Mapped[int | None] = mapped_column(Integer)
+    max_uses_per_customer: Mapped[int | None] = mapped_column(Integer)
+    used_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    variant_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (
+        UniqueConstraint("shop_id", "code", name="uq_promo_codes_shop_code"),
+        CheckConstraint("kind IN ('percent','fixed')", name="ck_promo_codes_kind"),
+        CheckConstraint("value > 0", name="ck_promo_codes_value"),
+        CheckConstraint("kind <> 'percent' OR value <= 100", name="ck_promo_codes_percent_max"),
+        CheckConstraint("used_count >= 0", name="ck_promo_codes_used"),
+        Index("ix_promo_codes_shop_active", "shop_id", "is_active"),
+    )
+
+
+class PromoRedemption(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "promo_redemptions"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    promo_code_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("promo_codes.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    discount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="reserved")
+    __table_args__ = (
+        UniqueConstraint("shop_id", "order_id", name="uq_promo_redemptions_shop_order"),
+        CheckConstraint(
+            "status IN ('reserved','redeemed','released')", name="ck_promo_redemptions_status"
+        ),
+        CheckConstraint("discount_vnd >= 0", name="ck_promo_redemptions_discount"),
+        Index(
+            "ix_promo_redemptions_promo_customer",
+            "shop_id",
+            "promo_code_id",
+            "customer_id",
+            "status",
+        ),
+    )
+
+
+class WarrantyTicket(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "warranty_tickets"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    delivery_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("deliveries.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    resolution: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    refund_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    replacement_delivery_id: Mapped[int | None] = mapped_column(BigInteger)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open','replaced','refunded','rejected')",
+            name="ck_warranty_tickets_status",
+        ),
+        CheckConstraint("refund_vnd >= 0", name="ck_warranty_tickets_refund"),
+        Index("ix_warranty_tickets_shop_status", "shop_id", "status", "id"),
+    )
+
+
+class StockAlertSubscription(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "stock_alert_subscriptions"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    variant_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("variants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id", "customer_id", "variant_id", name="uq_stock_alerts_shop_customer_variant"
+        ),
+        CheckConstraint(
+            "status IN ('active','notified','cancelled')", name="ck_stock_alerts_status"
+        ),
+        Index("ix_stock_alerts_shop_variant_status", "shop_id", "variant_id", "status"),
+    )
+
+
+class BroadcastCampaign(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "broadcast_campaigns"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    recipient_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sent_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_by_telegram_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued','sending','done','failed')", name="ck_broadcast_campaigns_status"
+        ),
+        Index("ix_broadcast_campaigns_shop_created", "shop_id", "created_at"),
+    )
+
+
+class BroadcastDelivery(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "broadcast_deliveries"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("broadcast_campaigns.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id",
+            "campaign_id",
+            "customer_id",
+            name="uq_broadcast_deliveries_campaign_customer",
+        ),
+        CheckConstraint(
+            "status IN ('queued','sent','failed','skipped')", name="ck_broadcast_deliveries_status"
+        ),
+    )
+
+
+class CustomerBlock(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "customer_blocks"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    blocked_by_telegram_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    unblocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_customer_blocks_shop_customer", "shop_id", "customer_id"),)
+
+
+class ManualReconciliationCase(Base, ShopScopedMixin, TimestampMixin):
+    """Queue for transfers with wrong code / under / over payment (feature 34)."""
+
+    __tablename__ = "manual_reconciliation_cases"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    bank_tx_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    amount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    payment_code: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    customer_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    payment_intent_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
+    resolution: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger)
+    __table_args__ = (
+        UniqueConstraint("shop_id", "bank_tx_id", name="uq_manual_recon_shop_bank_tx"),
+        CheckConstraint(
+            "status IN ('open','credited','assigned','refunded','rejected')",
+            name="ck_manual_recon_status",
+        ),
+        CheckConstraint("amount_vnd <> 0", name="ck_manual_recon_amount"),
+        Index("ix_manual_recon_shop_status", "shop_id", "status", "id"),
+    )
