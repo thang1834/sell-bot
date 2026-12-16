@@ -56,3 +56,16 @@ PostgreSQL là nguồn sự thật. Mọi bảng nghiệp vụ có `shop_id`, `c
 - Không bán trùng: chuyển `stock_items` sang reserved/sold bằng cập nhật có điều kiện trong transaction ([stock-and-reservation.md](stock-and-reservation.md)).
 - Không cộng ví trùng: `payment_transactions` duy nhất theo mã giao dịch và `ledger_entries.idempotency_key` duy nhất.
 - Không lẫn tenant: khoá ngoại và truy vấn luôn kèm `shop_id`; kiểm thử cách ly bắt buộc.
+
+
+## Bảng GĐ2 (migration 0003)
+
+Mọi bảng nghiệp vụ mới đều có `shop_id` cùng unique/check/index tương ứng:
+
+- `promo_codes`, `promo_redemptions`: mã giảm giá theo shop và lượt dùng gắn đơn (reserved/redeemed/released), chống dùng trùng bằng khoá hàng + conditional update.
+- `warranty_tickets`: ticket bảo hành gắn đơn + món đã giao, trạng thái open/replaced/refunded/rejected kèm lý do/số tiền hoàn.
+- `stock_alert_subscriptions`: đăng ký nhận tin khi có hàng, chuyển active → notified một lần mỗi đợt nhập.
+- `broadcast_campaigns`, `broadcast_deliveries`: chiến dịch broadcast theo shop và kết quả gửi từng khách; `customers.broadcast_opt_out` là lối từ chối nhận.
+- `customer_blocks`: danh sách chặn khách theo shop; `variants.max_qty_per_customer` giới hạn mua theo biến thể.
+- `manual_reconciliation_cases`: hàng chờ đối soát thủ công, unique theo `(shop_id, bank_tx_id)` chống xử lý trùng.
+- Cột bổ sung: `orders.promo_code_id`, `stock_items.void_reason/voided_at`, `deliveries.status` (delivered/replaced/refunded).
