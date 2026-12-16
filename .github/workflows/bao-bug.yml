@@ -28,4 +28,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
           REPORT_BUG_CLOSE: ${{ inputs.close && '1' || '0' }}
-        run: python scripts/report_bug.py
+        run: |
+          if grep -qx close .github/triggers/bao-bug.txt; then export REPORT_BUG_CLOSE=1; fi
+          python scripts/report_bug.py
