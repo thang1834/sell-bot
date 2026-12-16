@@ -14,7 +14,8 @@ import urllib.request
 REPO = os.environ.get("GITHUB_REPOSITORY", "thang1834/sell-bot")
 TOKEN = os.environ.get("GH_TOKEN", "")
 TITLE = "[Bug] CI GĐ1 đỏ: ModuleNotFoundError: No module named 'tests'"
-BODY = """CI run https://github.com/thang1834/sell-bot/actions/runs/49797072932 (commit 0524ab2) đỏ ở bước Pytest:
+BODY = """CI run https://github.com/thang1834/sell-bot/actions/runs/49797072932
+(commit 0524ab2) đỏ ở bước Pytest:
 
 `ModuleNotFoundError: No module named 'tests'` tại `tests/test_phase1_bot_worker.py:12`.
 Chạy local xanh vì rootdir khác môi trường CI.
@@ -63,7 +64,12 @@ def main() -> int:
         api(
             "POST",
             f"/issues/{existing['number']}/comments",
-            {"body": "CI trên main đã xanh trở lại sau commit sửa 87495d1. Đóng issue; tái phát thì mở lại/comment tại đây."},
+            {
+                "body": (
+                    "CI trên main đã xanh trở lại sau commit sửa 87495d1. "
+                    "Đóng issue; tái phát thì mở lại/comment tại đây."
+                )
+            },
         )
         status, _ = api("PATCH", f"/issues/{existing['number']}", {"state": "closed"})
         print(f"closed bug issue #{existing['number']}: {status}")

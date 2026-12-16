@@ -13,11 +13,14 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from sell_bot.config import Settings
 from sell_bot.crypto import SecretCipher
 from sell_bot.db.models import Shop
 from sell_bot.payments.adapter import PaymentAdapter
+from sell_bot.payments.vcb_direct import choose_adapter
 from sell_bot.services.notifications import ShopEvent
 from sell_bot.services.orders import CheckoutResult, OrderService
+from sell_bot.services.public_api import PublicApiService
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +36,9 @@ async def reconcile_all_shops(
     notify: ResultNotifier | None = None,
     reservation_ttl_minutes: int = 15,
     payment_ttl_minutes: int = 30,
+    settings: Settings | None = None,
 ) -> dict[str, int]:
-    stats = {"shops": 0, "checked": 0, "matched": 0, "expired_intents": 0}
+    stats = {"shops": 0, "checked": 0, "matched": 0, "expired_intents": 0, "webhooks_delivered": 0}
     async with session_factory() as session:
         shop_ids = list(
             (
@@ -52,6 +56,7 @@ async def reconcile_all_shops(
                 cipher,
                 reservation_ttl_minutes=reservation_ttl_minutes,
                 payment_ttl_minutes=payment_ttl_minutes,
+                settings=settings,
             )
             expired = await service.expire_stale()
             stats["expired_intents"] += expired["expired_intents"]
@@ -68,7 +73,10 @@ async def reconcile_all_shops(
                     payment_ttl_minutes=payment_ttl_minutes,
                 )
                 try:
-                    result = await service.reconcile_intent(intent.id, adapter)
+                    chosen = adapter
+                    if settings is not None:
+                        chosen = await choose_adapter(session, shop_id, cipher, settings, adapter)
+                    result = await service.reconcile_intent(intent.id, chosen)
                     await session.commit()
                 except Exception:
                     await session.rollback()
@@ -78,6 +86,16 @@ async def reconcile_all_shops(
                 stats["matched"] += 1
                 if notify is not None:
                     await notify(shop_id, intent.customer_id, result)
+        async with session_factory() as session:
+            try:
+                dispatched = await PublicApiService(
+                    session, shop_id, cipher
+                ).dispatch_due_webhooks()
+                await session.commit()
+                stats["webhooks_delivered"] += dispatched["delivered"]
+            except Exception:
+                await session.rollback()
+                logger.exception("webhook dispatch failed shop=%s", shop_id)
     return stats
 
 
@@ -90,6 +108,7 @@ async def run_worker_loop(
     notify: ResultNotifier | None = None,
     reservation_ttl_minutes: int = 15,
     payment_ttl_minutes: int = 30,
+    settings: Settings | None = None,
 ) -> None:
     while True:
         try:
@@ -100,6 +119,7 @@ async def run_worker_loop(
                 notify=notify,
                 reservation_ttl_minutes=reservation_ttl_minutes,
                 payment_ttl_minutes=payment_ttl_minutes,
+                settings=settings,
             )
             logger.info("reconciliation sweep: %s", stats)
         except asyncio.CancelledError:

@@ -31,6 +31,7 @@ from sell_bot.db.repositories import CustomerRepository
 from sell_bot.i18n import translate
 from sell_bot.payments.adapter import PaymentAdapter
 from sell_bot.payments.gas import GasPaymentAdapter
+from sell_bot.payments.vcb_direct import choose_adapter
 from sell_bot.security.roles import Role, resolve_actor
 from sell_bot.services.catalog import CatalogService, warranty_label
 from sell_bot.services.common import format_datetime_vn, format_money, utcnow
@@ -540,7 +541,8 @@ async def handle_check_payment(
             payment_ttl_minutes=settings.payment_intent_ttl_minutes,
         )
         try:
-            result = await orders.reconcile_intent(intent_id, adapter)
+            chosen = await choose_adapter(session, shop_id, cipher, settings, adapter)
+            result = await orders.reconcile_intent(intent_id, chosen)
             await session.commit()
         except Exception:
             await session.rollback()

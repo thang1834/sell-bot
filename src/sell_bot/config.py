@@ -54,6 +54,21 @@ class Settings(BaseSettings):
     reconciliation_interval_seconds: int = 60
     rate_limit_per_minute: int = 30
 
+    # Phase 3: Mini App + public API (40, 41). Mini App needs a public
+    # HTTPS domain in production; empty disables the bot button.
+    mini_app_base_url: str = ""
+    public_api_rate_limit_per_minute: int = 120
+
+    # Phase 3: direct VCB adapter (42). Platform kill switch, off by
+    # default. Protocol constants are configuration, never hard-coded;
+    # Walter must confirm them against the live bank before enabling.
+    vcb_direct_enabled: bool = False
+    vcb_base_url: str = ""
+    vcb_public_key_pem: str = ""
+    vcb_static_auth: str = ""
+    vcb_hash_salt: str = ""
+    vcb_browser_id: str = ""
+
     @field_validator("database_url", "encryption_master_key", "platform_bot_token")
     @classmethod
     def reject_placeholders(cls, value: str) -> str:
@@ -74,6 +89,7 @@ class Settings(BaseSettings):
         "stock_reservation_ttl_minutes",
         "reconciliation_interval_seconds",
         "rate_limit_per_minute",
+        "public_api_rate_limit_per_minute",
         "webhook_port",
     )
     @classmethod

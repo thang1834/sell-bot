@@ -84,6 +84,7 @@ async def _run() -> None:
                 notify=notify,
                 reservation_ttl_minutes=settings.stock_reservation_ttl_minutes,
                 payment_ttl_minutes=settings.payment_intent_ttl_minutes,
+                settings=settings,
             )
         )
         try:

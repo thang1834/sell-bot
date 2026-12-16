@@ -30,6 +30,7 @@ from sell_bot.db.models import (
     Product,
     Reservation,
     ShopPaymentConfig,
+    StarsPayment,
     StockItem,
     Variant,
 )
@@ -38,6 +39,7 @@ from sell_bot.security.roles import Actor, Role, record_admin_action
 from sell_bot.services.catalog import CatalogService, warranty_expiry
 from sell_bot.services.common import aware, format_money, get_shop, require_shop_can_sell, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError, OutOfStockError
+from sell_bot.services.growth import GrowthService
 from sell_bot.services.notifications import ShopEvent
 from sell_bot.services.promos import PromoService
 from sell_bot.services.wallet import WalletService
@@ -94,6 +96,7 @@ class OrderService:
         self._catalog = CatalogService(session, shop_id, cipher)
         self._wallet = WalletService(session, shop_id)
         self._promos = PromoService(session, shop_id)
+        self._growth = GrowthService(session, shop_id)
 
     # -- helpers -------------------------------------------------------------
 
@@ -132,12 +135,13 @@ class OrderService:
         idempotency_key: str,
         discount_vnd: int = 0,
         promo_code_id: int | None = None,
+        unit_price_vnd: int | None = None,
     ) -> Order:
         order = Order(
             shop_id=self._shop_id,
             customer_id=customer_id,
             status="pending_payment",
-            total_vnd=max(0, variant.price_vnd * qty - discount_vnd),
+            total_vnd=max(0, (unit_price_vnd or variant.price_vnd) * qty - discount_vnd),
             discount_vnd=discount_vnd,
             promo_code_id=promo_code_id,
             payment_method=payment_method,
@@ -154,7 +158,7 @@ class OrderService:
                 product_name=product.name,
                 variant_label=label,
                 qty=qty,
-                unit_price_vnd=variant.price_vnd,
+                unit_price_vnd=unit_price_vnd or variant.price_vnd,
             )
         )
         await self._session.flush()
@@ -182,21 +186,67 @@ class OrderService:
         if int(bought or 0) + qty > variant.max_qty_per_customer:
             raise InvalidStateError("purchase limit per customer reached for this variant")
 
-    async def _apply_promo(
-        self, promo_code: str | None, customer_id: int, variant: Variant, qty: int, order: Order
+    async def _price_order(
+        self, customer_id: int, variant: Variant, qty: int
+    ) -> tuple[int, object | None]:
+        """Effective unit price; claims flash units when a sale is live."""
+        quote = await self._growth.active_flash_sale(variant.id)
+        if quote is None:
+            return variant.price_vnd, None
+        if qty > quote.remaining_units:
+            raise InvalidStateError("flash sale units are sold out for this quantity")
+        return quote.unit_price_vnd, quote
+
+    async def _apply_discounts(
+        self,
+        promo_code: str | None,
+        customer_id: int,
+        variant: Variant,
+        qty: int,
+        order: Order,
+        unit_price_vnd: int,
+        flash_quote,
     ) -> None:
-        if not promo_code:
-            return
-        promo, discount = await self._promos.reserve(
-            promo_code,
-            customer_id=customer_id,
-            variant_id=variant.id,
-            subtotal_vnd=variant.price_vnd * qty,
-            order_id=order.id,
-        )
+        subtotal = unit_price_vnd * qty
+        discount = 0
+        if promo_code:
+            promo, discount = await self._promos.reserve(
+                promo_code,
+                customer_id=customer_id,
+                variant_id=variant.id,
+                subtotal_vnd=subtotal,
+                order_id=order.id,
+            )
+            order.promo_code_id = promo.id
+        loyalty = await self._growth.loyalty_discount(customer_id, max(0, subtotal - discount))
         order.discount_vnd = discount
-        order.total_vnd = max(0, variant.price_vnd * qty - discount)
-        order.promo_code_id = promo.id
+        order.loyalty_discount_vnd = loyalty
+        order.total_vnd = max(0, subtotal - discount - loyalty)
+        if flash_quote is not None:
+            claimed = await self._growth.claim_flash_units(flash_quote.sale.id, qty)
+            if not claimed:
+                raise InvalidStateError("flash sale units were just sold out")
+            order.flash_sale_id = flash_quote.sale.id
+            order.flash_units = qty
+            order.flash_claim_status = "claimed"
+        await self._session.flush()
+
+    async def _release_flash(self, order: Order) -> None:
+        if order.flash_sale_id and order.flash_claim_status == "claimed":
+            await self._growth.release_flash_units(order.flash_sale_id, order.flash_units)
+            order.flash_claim_status = "released"
+            await self._session.flush()
+
+    async def _after_paid(self, order: Order) -> None:
+        """Referral commission + public webhook events for a paid order."""
+        if order.flash_claim_status == "claimed":
+            order.flash_claim_status = "consumed"
+        await self._growth.award_commission(order)
+        from sell_bot.services.public_api import enqueue_order_event
+
+        await enqueue_order_event(self._session, self._shop_id, "order.paid", order)
+        if order.status == "delivered":
+            await enqueue_order_event(self._session, self._shop_id, "order.delivered", order)
         await self._session.flush()
 
     async def _claim_stock(
@@ -323,10 +373,19 @@ class OrderService:
         variant, product = await self._variant_product(variant_id)
         self._validate_qty(variant, qty)
         await self._validate_customer_limit(customer_id, variant, qty)
+        unit_price, flash_quote = await self._price_order(customer_id, variant, qty)
         order = await self._create_order(
-            customer_id, variant, product, qty, "wallet", idempotency_key
+            customer_id,
+            variant,
+            product,
+            qty,
+            "wallet",
+            idempotency_key,
+            unit_price_vnd=unit_price,
         )
-        await self._apply_promo(promo_code, customer_id, variant, qty, order)
+        await self._apply_discounts(
+            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+        )
         if order.total_vnd > 0:
             await self._wallet.debit(
                 customer_id,
@@ -350,6 +409,7 @@ class OrderService:
         if variant.delivery_kind == "manual":
             order.status = "awaiting_delivery"
             await self._session.flush()
+            await self._after_paid(order)
             events.append(
                 ShopEvent(
                     kind="awaiting_delivery",
@@ -361,6 +421,7 @@ class OrderService:
             return CheckoutResult(order=order, events=events)
         items = await self._claim_stock(order, variant, qty, reserve=False)
         deliveries, contents = await self._deliver_items(order, variant, items)
+        await self._after_paid(order)
         low = await self._low_stock_event(variant)
         if low:
             events.append(low)
@@ -412,10 +473,19 @@ class OrderService:
         variant, product = await self._variant_product(variant_id)
         self._validate_qty(variant, qty)
         await self._validate_customer_limit(customer_id, variant, qty)
+        unit_price, flash_quote = await self._price_order(customer_id, variant, qty)
         order = await self._create_order(
-            customer_id, variant, product, qty, "transfer", idempotency_key
+            customer_id,
+            variant,
+            product,
+            qty,
+            "transfer",
+            idempotency_key,
+            unit_price_vnd=unit_price,
         )
-        await self._apply_promo(promo_code, customer_id, variant, qty, order)
+        await self._apply_discounts(
+            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+        )
         if order.total_vnd <= 0:
             raise InvalidStateError(
                 "order total is zero after discount; confirm the free order via wallet"
@@ -424,6 +494,83 @@ class OrderService:
             await self._claim_stock(order, variant, qty, reserve=True)
         intent = await self._create_intent(customer_id, order.total_vnd, "order", order.id)
         return CheckoutResult(order=order, intent=intent)
+
+    async def create_stars_order(
+        self,
+        customer_id: int,
+        variant_id: int,
+        qty: int,
+        *,
+        idempotency_key: str,
+        promo_code: str | None = None,
+    ) -> CheckoutResult:
+        """Reserve stock and price the order in Telegram Stars (43)."""
+        await require_shop_can_sell(self._session, self._shop_id)
+        await self._customer(customer_id)
+        config = await self._growth.config()
+        if not config.stars_enabled:
+            raise InvalidStateError("Telegram Stars payment is disabled in this shop")
+        existing = await self._existing_order(idempotency_key)
+        if existing is not None:
+            return CheckoutResult(order=existing, already_processed=True)
+        variant, product = await self._variant_product(variant_id)
+        self._validate_qty(variant, qty)
+        await self._validate_customer_limit(customer_id, variant, qty)
+        unit_price, flash_quote = await self._price_order(customer_id, variant, qty)
+        order = await self._create_order(
+            customer_id,
+            variant,
+            product,
+            qty,
+            "stars",
+            idempotency_key,
+            unit_price_vnd=unit_price,
+        )
+        await self._apply_discounts(
+            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+        )
+        if order.total_vnd <= 0:
+            raise InvalidStateError("order total is zero; confirm the free order via wallet")
+        order.stars_amount = -(-order.total_vnd // config.vnd_per_star)
+        if variant.delivery_kind != "manual":
+            await self._claim_stock(order, variant, qty, reserve=True)
+        await self._session.flush()
+        return CheckoutResult(order=order)
+
+    async def fulfil_stars_payment(
+        self, order_id: int, customer_id: int, *, telegram_charge_id: str, stars_amount: int
+    ) -> CheckoutResult:
+        """Record a Stars charge once and deliver through the paid flow."""
+        order = await self._order_or_none(order_id)
+        if order is None or order.customer_id != customer_id:
+            raise NotFoundError("order not found")
+        if order.payment_method != "stars":
+            raise InvalidStateError("order is not a Stars order")
+        if order.stars_amount is not None and stars_amount < order.stars_amount:
+            raise InvalidStateError("Stars amount is below the order total")
+        payment = StarsPayment(
+            shop_id=self._shop_id,
+            order_id=order.id,
+            customer_id=customer_id,
+            telegram_charge_id=telegram_charge_id,
+            stars_amount=stars_amount,
+            status="paid",
+        )
+        self._session.add(payment)
+        try:
+            await self._session.flush()
+        except IntegrityError:
+            await self._session.rollback()
+            detail = await self.order_detail(customer_id, order.id)
+            return CheckoutResult(
+                order=order,
+                deliveries=detail.deliveries,
+                contents=detail.contents,
+                already_processed=True,
+            )
+        if order.status != "pending_payment":
+            return CheckoutResult(order=order, already_processed=True)
+        return await self._fulfil_paid_order(order)
 
     async def create_topup_intent(self, customer_id: int, amount_vnd: int) -> PaymentIntent:
         await require_shop_can_sell(self._session, self._shop_id)
@@ -466,6 +613,7 @@ class OrderService:
         if variant.delivery_kind == "manual":
             order.status = "awaiting_delivery"
             await self._session.flush()
+            await self._after_paid(order)
             events.append(
                 ShopEvent(
                     kind="awaiting_delivery",
@@ -490,6 +638,7 @@ class OrderService:
             # Reservation lapsed before payment matched: manual review, no delivery.
             order.status = "paid"
             await self._session.flush()
+            await self._after_paid(order)
             return CheckoutResult(order=order, events=events)
         now = utcnow()
         for stock in reserved:
@@ -515,6 +664,7 @@ class OrderService:
             .values(status="consumed")
         )
         deliveries, contents = await self._deliver_items(order, variant, reserved)
+        await self._after_paid(order)
         low = await self._low_stock_event(variant)
         if low:
             events.append(low)
@@ -724,6 +874,7 @@ class OrderService:
                     order.status = "expired"
                     expired_orders += 1
                     await self._promos.release_for_order(order.id)
+                    await self._release_flash(order)
         await self._session.flush()
         return {
             "released_stock": released,
@@ -739,6 +890,7 @@ class OrderService:
             raise InvalidStateError("only pending orders can be cancelled")
         order.status = "cancelled"
         await self._promos.release_for_order(order.id)
+        await self._release_flash(order)
         await self._session.execute(
             update(StockItem)
             .where(
@@ -818,6 +970,9 @@ class OrderService:
         order.status = "delivered"
         order.delivered_at = now
         await self._session.flush()
+        from sell_bot.services.public_api import enqueue_order_event
+
+        await enqueue_order_event(self._session, self._shop_id, "order.delivered", order)
         await record_admin_action(
             self._session,
             actor,

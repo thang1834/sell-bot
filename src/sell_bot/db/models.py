@@ -142,6 +142,8 @@ class ShopPaymentConfig(Base, ShopScopedMixin, TimestampMixin):
     account_name: Mapped[str] = mapped_column(String(200), nullable=False)
     gas_endpoint: Mapped[str] = mapped_column(Text, nullable=False)
     gas_secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    # gas (default) | vcb_direct (feature 42, off unless the shop opts in)
+    reconciliation_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="gas")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     shop: Mapped[Shop] = relationship(back_populates="payment_config")
@@ -353,6 +355,11 @@ class Order(Base, ShopScopedMixin, TimestampMixin):
     discount_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False, default="transfer")
     promo_code_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    loyalty_discount_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    flash_sale_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    flash_units: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    flash_claim_status: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    stars_amount: Mapped[int | None] = mapped_column(Integer)
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -676,4 +683,179 @@ class ManualReconciliationCase(Base, ShopScopedMixin, TimestampMixin):
         ),
         CheckConstraint("amount_vnd <> 0", name="ck_manual_recon_amount"),
         Index("ix_manual_recon_shop_status", "shop_id", "status", "id"),
+    )
+
+
+# -- Phase 3: growth, mini app, public API, VCB direct, Stars (37-44) -------
+
+
+class ShopGrowthConfig(Base, ShopScopedMixin, TimestampMixin):
+    """Per-shop growth/payment toggles (37, 38, 43). One row per shop."""
+
+    __tablename__ = "shop_growth_configs"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    referral_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Basis points: 500 = 5% of the paid order total.
+    referral_commission_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # [{"name": "Bạc", "min_spent_vnd": 1000000, "discount_percent": 3}, ...]
+    loyalty_tiers: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    stars_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # VND value of one Telegram Star for pricing; shop-configured.
+    vnd_per_star: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
+    # Card/crypto stay off until legal/operational conditions are met (43).
+    card_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    crypto_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    __table_args__ = (
+        UniqueConstraint("shop_id", name="uq_shop_growth_configs_shop"),
+        CheckConstraint(
+            "referral_commission_bps BETWEEN 0 AND 10000", name="ck_growth_referral_bps"
+        ),
+        CheckConstraint("vnd_per_star > 0", name="ck_growth_vnd_per_star"),
+    )
+
+
+class ReferralAttribution(Base, ShopScopedMixin, TimestampMixin):
+    """Who referred whom in one shop; a customer is referred at most once."""
+
+    __tablename__ = "referral_attributions"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    referrer_customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    referred_customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    code_used: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id", "referred_customer_id", name="uq_referral_shop_referred"
+        ),
+        CheckConstraint(
+            "referrer_customer_id <> referred_customer_id", name="ck_referral_not_self"
+        ),
+        CheckConstraint("status IN ('active','void')", name="ck_referral_status"),
+        Index("ix_referral_shop_referrer", "shop_id", "referrer_customer_id"),
+    )
+
+
+class ReferralCommission(Base, ShopScopedMixin, TimestampMixin):
+    """One commission per paid order; wallet credit is idempotent by order."""
+
+    __tablename__ = "referral_commissions"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False
+    )
+    referrer_customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    referred_customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    amount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    commission_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("shop_id", "order_id", name="uq_referral_commission_shop_order"),
+        CheckConstraint("amount_vnd > 0", name="ck_referral_commission_amount"),
+    )
+
+
+class FlashSale(Base, ShopScopedMixin, TimestampMixin):
+    """Time-boxed sale price with a hard unit cap (39)."""
+
+    __tablename__ = "flash_sales"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    variant_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("variants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sale_price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    max_units: Mapped[int] = mapped_column(Integer, nullable=False)
+    sold_units: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (
+        CheckConstraint("sale_price_vnd >= 0", name="ck_flash_sales_price"),
+        CheckConstraint("max_units > 0 AND sold_units >= 0", name="ck_flash_sales_units"),
+        CheckConstraint("ends_at > starts_at", name="ck_flash_sales_window"),
+        Index("ix_flash_sales_shop_variant_window", "shop_id", "variant_id", "starts_at"),
+    )
+
+
+class ShopApiKey(Base, ShopScopedMixin, TimestampMixin):
+    """Public API key; only its SHA-256 hash is stored, shown once (41)."""
+
+    __tablename__ = "shop_api_keys"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    key_prefix: Mapped[str] = mapped_column(String(20), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_shop_api_keys_shop_active", "shop_id", "is_active"),)
+
+
+class WebhookEndpoint(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "webhook_endpoints"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    events: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (Index("ix_webhook_endpoints_shop_active", "shop_id", "is_active"),)
+
+
+class WebhookDelivery(Base, ShopScopedMixin, TimestampMixin):
+    """One signed webhook event delivery with bounded retries (41)."""
+
+    __tablename__ = "webhook_deliveries"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    endpoint_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id", "endpoint_id", "event_id", name="uq_webhook_delivery_event"
+        ),
+        CheckConstraint(
+            "status IN ('pending','delivered','failed')", name="ck_webhook_delivery_status"
+        ),
+        Index("ix_webhook_deliveries_due", "status", "next_attempt_at"),
+    )
+
+
+class ShopVcbCredential(Base, ShopScopedMixin, TimestampMixin):
+    """Encrypted VCB login for the direct adapter (42). Off by default.
+
+    Unlike the GAS path the platform does hold these credentials (encrypted),
+    which is why enabling it is an explicit per-shop opt-in.
+    """
+
+    __tablename__ = "shop_vcb_credentials"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    username_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    password_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    account_no: Mapped[str] = mapped_column(String(50), nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    __table_args__ = (UniqueConstraint("shop_id", name="uq_shop_vcb_credentials_shop"),)
+
+
+class StarsPayment(Base, ShopScopedMixin, TimestampMixin):
+    """Telegram Stars charge recorded once per shop; dedupe anchor (43)."""
+
+    __tablename__ = "stars_payments"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    telegram_charge_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    stars_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="paid")
+    __table_args__ = (
+        UniqueConstraint("shop_id", "telegram_charge_id", name="uq_stars_shop_charge"),
+        CheckConstraint("stars_amount > 0", name="ck_stars_amount"),
     )
