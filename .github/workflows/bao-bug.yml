@@ -1,0 +1,31 @@
+name: Báo bug CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      close:
+        description: "Đóng issue bug sau khi CI xanh"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/triggers/bao-bug.txt"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  bao-bug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tạo issue bug (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          REPORT_BUG_CLOSE: ${{ inputs.close && '1' || '0' }}
+        run: python scripts/report_bug.py
