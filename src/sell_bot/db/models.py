@@ -75,6 +75,8 @@ class Shop(Base, TimestampMixin):
         BigInteger, ForeignKey("service_plans.id", ondelete="SET NULL"), nullable=True
     )
     plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    low_stock_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
 
     bot: Mapped[ShopBot | None] = relationship(back_populates="shop", uselist=False)
     payment_config: Mapped[ShopPaymentConfig | None] = relationship(
@@ -83,6 +85,7 @@ class Shop(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("status IN ('trial', 'active', 'locked')", name="ck_shops_status"),
+        CheckConstraint("low_stock_threshold >= 0", name="ck_shops_low_stock_threshold"),
     )
 
 
@@ -211,3 +214,272 @@ class AuditLog(Base, TimestampMixin):
         Index("ix_audit_logs_shop_created", "shop_id", "created_at"),
         Index("ix_audit_logs_actor", "actor_telegram_id"),
     )
+
+
+class WarrantyKind(StrEnum):
+    NONE = "none"  # KBH
+    H24 = "h24"  # BH24H
+    FULL = "full"  # BHF
+    CUSTOM = "custom"
+
+
+class DeliveryKind(StrEnum):
+    ACCOUNT = "account"
+    SLOT = "slot"
+    KEY = "key"
+    CREDIT = "credit"
+    TOKEN = "token"
+    MANUAL = "manual"
+
+
+class StockStatus(StrEnum):
+    AVAILABLE = "available"
+    RESERVED = "reserved"
+    SOLD = "sold"
+    VOID = "void"
+
+
+class OrderStatus(StrEnum):
+    PENDING_PAYMENT = "pending_payment"
+    PAID = "paid"
+    AWAITING_DELIVERY = "awaiting_delivery"
+    DELIVERED = "delivered"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+    REFUNDED = "refunded"
+
+
+class Category(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "categories"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (Index("ix_categories_shop_sort", "shop_id", "sort_order", "id"),)
+
+
+class Product(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "products"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    category_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    image_file_id: Mapped[str | None] = mapped_column(String(300))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (
+        Index("ix_products_shop_category_sort", "shop_id", "category_id", "sort_order"),
+    )
+
+
+class Variant(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "variants"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    duration_label: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    duration_days: Mapped[int | None] = mapped_column(Integer)
+    warranty_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="none")
+    warranty_days: Mapped[int | None] = mapped_column(Integer)
+    delivery_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="account")
+    price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_qty_per_order: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (
+        CheckConstraint("price_vnd >= 0", name="ck_variants_price"),
+        CheckConstraint("max_qty_per_order > 0", name="ck_variants_max_qty"),
+        CheckConstraint(
+            "warranty_kind IN ('none','h24','full','custom')", name="ck_variants_warranty"
+        ),
+        CheckConstraint(
+            "delivery_kind IN ('account','slot','key','credit','token','manual')",
+            name="ck_variants_delivery",
+        ),
+    )
+
+
+class Wallet(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "wallets"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    balance_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (
+        UniqueConstraint("shop_id", "customer_id", name="uq_wallets_shop_customer"),
+        CheckConstraint("balance_vnd >= 0", name="ck_wallets_balance"),
+    )
+
+
+class LedgerEntry(Base, ShopScopedMixin, TimestampMixin):
+    """Append-only wallet ledger; balance is derived and cached on wallets."""
+
+    __tablename__ = "ledger_entries"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    wallet_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("wallets.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    amount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(50), nullable=False)
+    ref_type: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    ref_id: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    note: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    __table_args__ = (
+        UniqueConstraint("shop_id", "idempotency_key", name="uq_ledger_shop_idempotency"),
+        CheckConstraint("amount_vnd <> 0", name="ck_ledger_amount_nonzero"),
+        CheckConstraint("balance_after_vnd >= 0", name="ck_ledger_balance_after"),
+        Index("ix_ledger_shop_customer_created", "shop_id", "customer_id", "created_at"),
+    )
+
+
+class Order(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending_payment")
+    total_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    discount_vnd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    payment_method: Mapped[str] = mapped_column(String(30), nullable=False, default="transfer")
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("shop_id", "idempotency_key", name="uq_orders_shop_idempotency"),
+        CheckConstraint("total_vnd >= 0 AND discount_vnd >= 0", name="ck_orders_amounts"),
+        CheckConstraint(
+            "status IN ('pending_payment','paid','awaiting_delivery','delivered',"
+            "'cancelled','expired','refunded')",
+            name="ck_orders_status",
+        ),
+        Index("ix_orders_shop_customer_created", "shop_id", "customer_id", "created_at"),
+        Index("ix_orders_shop_status", "shop_id", "status"),
+    )
+
+
+class OrderItem(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "order_items"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    variant_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("variants.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    product_name: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    variant_label: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    warranty_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint("qty > 0 AND unit_price_vnd >= 0", name="ck_order_items_qty_price"),
+    )
+
+
+class StockItem(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "stock_items"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    variant_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("variants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    content_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
+    reserved_order_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    reserved_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sold_order_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id", "variant_id", "content_hash", name="uq_stock_shop_variant_hash"
+        ),
+        CheckConstraint("status IN ('available','reserved','sold','void')", name="ck_stock_status"),
+        Index("ix_stock_shop_variant_status", "shop_id", "variant_id", "status"),
+    )
+
+
+class Reservation(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "reservations"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    stock_item_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("stock_items.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("order_id", "stock_item_id", name="uq_reservations_order_stock"),
+        CheckConstraint(
+            "status IN ('active','released','consumed','expired')", name="ck_reservations_status"
+        ),
+        Index("ix_reservations_shop_status_expiry", "shop_id", "status", "expires_at"),
+    )
+
+
+class Delivery(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "deliveries"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    order_item_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    stock_item_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("stock_items.id", ondelete="SET NULL")
+    )
+    content_encrypted: Mapped[str | None] = mapped_column(Text)
+    warranty_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replaced_by_delivery_id: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class PaymentIntent(Base, ShopScopedMixin, TimestampMixin):
+    __tablename__ = "payment_intents"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    order_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # order | topup
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    amount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("shop_id", "code", name="uq_payment_intents_shop_code"),
+        CheckConstraint("kind IN ('order','topup')", name="ck_payment_intents_kind"),
+        CheckConstraint(
+            "status IN ('pending','matched','expired','manual_review','cancelled')",
+            name="ck_payment_intents_status",
+        ),
+        CheckConstraint("amount_vnd > 0", name="ck_payment_intents_amount"),
+        Index("ix_payment_intents_shop_status_expiry", "shop_id", "status", "expires_at"),
+    )
+
+
+class PaymentTransaction(Base, ShopScopedMixin, TimestampMixin):
+    """Bank transaction recorded once per shop; the dedupe anchor."""
+
+    __tablename__ = "payment_transactions"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    bank_tx_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    payment_intent_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("payment_intents.id", ondelete="SET NULL"), index=True
+    )
+    amount_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    transacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("shop_id", "bank_tx_id", name="uq_payment_tx_shop_bank_tx"),)
