@@ -330,7 +330,7 @@ async def _admin_catalog_edit(message, shop_id, session_factory, cipher, setting
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_edit_* <id> <field> <value>",
+                usage="/admin_edit_* &lt;id&gt; &lt;field&gt; &lt;value&gt;",
             ),
         )
         return
@@ -456,7 +456,7 @@ async def admin_void_stock(message, shop_id, session_factory, cipher, settings):
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_void_stock <stock_id> <reason>",
+                usage="/admin_void_stock &lt;stock_id&gt; &lt;reason&gt;",
             ),
         )
         return
@@ -516,7 +516,7 @@ async def admin_ticket_replace(message, shop_id, session_factory, cipher, settin
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_ticket_replace <ticket_id> [manual content]",
+                usage="/admin_ticket_replace &lt;ticket_id&gt; [manual content]",
             ),
         )
         return
@@ -544,7 +544,9 @@ async def admin_ticket_refund(message, shop_id, session_factory, cipher, setting
         await _reply(
             message,
             translate(
-                "usage_generic", settings.default_language, usage="/admin_ticket_refund <ticket_id>"
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_ticket_refund &lt;ticket_id&gt;",
             ),
         )
         return
@@ -578,7 +580,7 @@ async def admin_ticket_reject(message, shop_id, session_factory, cipher, setting
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_ticket_reject <ticket_id> <reason>",
+                usage="/admin_ticket_reject &lt;ticket_id&gt; &lt;reason&gt;",
             ),
         )
         return
@@ -666,7 +668,9 @@ async def admin_promo_off(message, shop_id, session_factory, settings):
         await _reply(
             message,
             translate(
-                "usage_generic", settings.default_language, usage="/admin_promo_off <promo_id>"
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_promo_off &lt;promo_id&gt;",
             ),
         )
         return
@@ -691,7 +695,9 @@ async def admin_broadcast(message, shop_id, session_factory, settings, sensitive
     if shop_id is None or len(parts) < 2:
         await _reply(
             message,
-            translate("usage_generic", settings.default_language, usage="/admin_broadcast <text>"),
+            translate(
+                "usage_generic", settings.default_language, usage="/admin_broadcast &lt;text&gt;"
+            ),
         )
         return
     if not await _sensitive_ok(sensitive_rate_limiter, shop_id, message.from_user.id, "broadcast"):
@@ -855,7 +861,7 @@ async def platform_audit(message, session_factory, cipher, settings):
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/platform_audit <shop_id> [action]",
+                usage="/platform_audit &lt;shop_id&gt; [action]",
             ),
         )
         return
@@ -882,7 +888,9 @@ async def admin_lookup(message, shop_id, session_factory, cipher, settings):
         await _reply(
             message,
             translate(
-                "usage_generic", settings.default_language, usage="/admin_lookup <telegram_user_id>"
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_lookup &lt;telegram_user_id&gt;",
             ),
         )
         return
@@ -938,7 +946,7 @@ async def admin_block(message, shop_id, session_factory, settings):
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_block <telegram_user_id> <reason>",
+                usage="/admin_block &lt;telegram_user_id&gt; &lt;reason&gt;",
             ),
         )
         return
@@ -967,7 +975,7 @@ async def admin_unblock(message, shop_id, session_factory, settings):
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_unblock <telegram_user_id>",
+                usage="/admin_unblock &lt;telegram_user_id&gt;",
             ),
         )
         return
@@ -1031,7 +1039,7 @@ async def admin_recon_add(message, shop_id, session_factory, cipher, settings):
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage="/admin_recon_add <bank_tx> <amount> [code] [description]",
+                usage="/admin_recon_add &lt;bank_tx&gt; &lt;amount&gt; [code] [description]",
             ),
         )
         return
@@ -1061,7 +1069,7 @@ async def _recon_action(message, shop_id, session_factory, cipher, settings, act
             translate(
                 "usage_generic",
                 settings.default_language,
-                usage=f"/admin_recon_{action} <case_id> ...",
+                usage=f"/admin_recon_{action} &lt;case_id&gt; ...",
             ),
         )
         return

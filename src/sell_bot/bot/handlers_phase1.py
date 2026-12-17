@@ -924,7 +924,9 @@ async def admin_import_stock_start(message, state: FSMContext, shop_id, settings
     if len(parts) < 2 or not parts[1].isdigit():
         await message.answer(
             translate(
-                "usage_generic", settings.default_language, usage="/admin_import_stock <variant_id>"
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_import_stock &lt;variant_id&gt;",
             )
         )
         return

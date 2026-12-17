@@ -342,7 +342,9 @@ async def admin_flash(message, shop_id, session_factory, cipher, settings):
         actor = await _actor(session, message, shop_id, settings)
         try:
             if len(args) != 4:
-                raise DomainError("usage: /admin_flash <variant> <price> <hours> <units>")
+                raise DomainError(
+                    "usage: /admin_flash &lt;variant&gt; &lt;price&gt; &lt;hours&gt; &lt;units&gt;"
+                )
             now = utcnow()
             sale = await GrowthService(session, shop_id).create_flash_sale(
                 actor,
@@ -406,7 +408,7 @@ async def admin_webhook(message, shop_id, session_factory, cipher, settings):
         actor = await _actor(session, message, shop_id, settings)
         try:
             if not args:
-                raise DomainError("usage: /admin_webhook <https-url>")
+                raise DomainError("usage: /admin_webhook &lt;https-url&gt;")
             endpoint, secret = await PublicApiService(session, shop_id, cipher).create_webhook(
                 actor, args[0]
             )
@@ -485,7 +487,10 @@ async def admin_vcb_direct(message, shop_id, session_factory, cipher, settings):
         actor = await _actor(session, message, shop_id, settings)
         try:
             if len(args) != 4:
-                raise DomainError("usage: /admin_vcb_direct <username> <password> <account> on|off")
+                raise DomainError(
+                    "usage: /admin_vcb_direct &lt;username&gt; "
+                    "&lt;password&gt; &lt;account&gt; on|off"
+                )
             enabled = args[3].lower() in ("on", "true", "1")
             await set_vcb_credential(
                 session,

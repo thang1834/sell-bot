@@ -103,3 +103,36 @@ def test_miniapp_dictionary_parity():
     en_block = js.split("en: {", 1)[1].split("},", 1)[0]
     key_pattern = re.compile(r"^\s*(\w+):", re.MULTILINE)
     assert set(key_pattern.findall(vi_block)) == set(key_pattern.findall(en_block))
+
+
+# Telegram ParseMode.HTML only accepts a small tag set; a usage placeholder
+# like <id> makes the whole message fail with "Unsupported start tag".
+TELEGRAM_HTML_TAGS = {
+    "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
+    "code", "pre", "a", "tg-spoiler", "blockquote",
+}
+TAG = re.compile(r"</?([a-zA-Z][a-zA-Z0-9-]*)[^<>]*>")
+
+
+def test_i18n_strings_have_no_invalid_telegram_html_tags():
+    for key, entry in STRINGS.items():
+        for language, text in entry.items():
+            for tag in TAG.findall(text):
+                assert tag.lower() in TELEGRAM_HTML_TAGS, (key, language, tag)
+            for tag in TELEGRAM_HTML_TAGS:
+                assert text.count(f"<{tag}>") == text.count(f"</{tag}>"), (key, language, tag)
+            # Any remaining raw <...> is an unescaped placeholder.
+            assert not re.search(r"<(?![a-zA-Z/])", text), (key, language)
+            assert "&lt;" in text or "<" not in re.sub(
+                r"</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a|tg-spoiler|blockquote)\b[^<>]*>",
+                "",
+                text,
+            ), (key, language, text)
+
+
+def test_handler_usage_strings_escape_placeholders():
+    for path in (SRC / "bot").glob("handlers*.py"):
+        for line in path.read_text().splitlines():
+            if "usage=" in line or 'DomainError("usage:' in line:
+                for tag in TAG.findall(line):
+                    assert tag.lower() in TELEGRAM_HTML_TAGS, (path.name, line)

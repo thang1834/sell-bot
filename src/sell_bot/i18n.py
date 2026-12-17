@@ -299,37 +299,37 @@ STRINGS.update(
             "en": "Variant #{variant}: minimum order quantity {min_qty}.",
         },
         "usage_admin_partner_add": {
-            "vi": "Cú pháp: /admin_partner_add <mã> <tên partner>",
-            "en": "Usage: /admin_partner_add <code> <partner name>",
+            "vi": "Cú pháp: /admin_partner_add &lt;mã&gt; &lt;tên partner&gt;",
+            "en": "Usage: /admin_partner_add &lt;code&gt; &lt;partner name&gt;",
         },
         "usage_admin_partners": {"vi": "Cú pháp: /admin_partners", "en": "Usage: /admin_partners"},
         "usage_admin_partner_key": {
-            "vi": "Cú pháp: /admin_partner_key <partner_id> [tên key]",
-            "en": "Usage: /admin_partner_key <partner_id> [key name]",
+            "vi": "Cú pháp: /admin_partner_key &lt;partner_id&gt; [tên key]",
+            "en": "Usage: /admin_partner_key &lt;partner_id&gt; [key name]",
         },
         "usage_admin_partner_revoke_key": {
-            "vi": "Cú pháp: /admin_partner_revoke_key <key_id>",
-            "en": "Usage: /admin_partner_revoke_key <key_id>",
+            "vi": "Cú pháp: /admin_partner_revoke_key &lt;key_id&gt;",
+            "en": "Usage: /admin_partner_revoke_key &lt;key_id&gt;",
         },
         "usage_admin_partner_status": {
-            "vi": "Cú pháp: /admin_partner_suspend|resume <partner_id>",
-            "en": "Usage: /admin_partner_suspend|resume <partner_id>",
+            "vi": "Cú pháp: /admin_partner_suspend|resume &lt;partner_id&gt;",
+            "en": "Usage: /admin_partner_suspend|resume &lt;partner_id&gt;",
         },
         "usage_admin_partner_adjust": {
-            "vi": "Cú pháp: /admin_partner_adjust <partner_id> <số tiền +/- > [ghi chú]",
-            "en": "Usage: /admin_partner_adjust <partner_id> <amount +/- > [note]",
+            "vi": "Cú pháp: /admin_partner_adjust &lt;partner_id&gt; &lt;số tiền +/- &gt; [ghi chú]",
+            "en": "Usage: /admin_partner_adjust &lt;partner_id&gt; &lt;amount +/- &gt; [note]",
         },
         "usage_admin_wholesale": {
-            "vi": "Cú pháp: /admin_wholesale <variant_id> <số lượng tối thiểu> <đơn giá sỉ>",
-            "en": "Usage: /admin_wholesale <variant_id> <min quantity> <wholesale unit price>",
+            "vi": "Cú pháp: /admin_wholesale &lt;variant_id&gt; &lt;số lượng tối thiểu&gt; &lt;đơn giá sỉ&gt;",
+            "en": "Usage: /admin_wholesale &lt;variant_id&gt; &lt;min quantity&gt; &lt;wholesale unit price&gt;",
         },
         "usage_admin_wholesale_off": {
-            "vi": "Cú pháp: /admin_wholesale_off <variant_id> <số lượng tối thiểu>",
-            "en": "Usage: /admin_wholesale_off <variant_id> <min quantity>",
+            "vi": "Cú pháp: /admin_wholesale_off &lt;variant_id&gt; &lt;số lượng tối thiểu&gt;",
+            "en": "Usage: /admin_wholesale_off &lt;variant_id&gt; &lt;min quantity&gt;",
         },
         "usage_admin_min_qty": {
-            "vi": "Cú pháp: /admin_min_qty <variant_id> <số lượng tối thiểu>",
-            "en": "Usage: /admin_min_qty <variant_id> <minimum quantity>",
+            "vi": "Cú pháp: /admin_min_qty &lt;variant_id&gt; &lt;số lượng tối thiểu&gt;",
+            "en": "Usage: /admin_min_qty &lt;variant_id&gt; &lt;minimum quantity&gt;",
         },
     }
 )
@@ -380,8 +380,8 @@ STRINGS.update(
         },
         "usage_generic": {"vi": "Cú pháp: {usage}", "en": "Usage: {usage}"},
         "admin_menu_text": {
-            "vi": "Quản trị shop:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category <id> name|sort|hide|show <value>\n/admin_edit_product <id> name|sort|hide|show <value>\n/admin_edit_variant <id> price|label|hide|show <value>\n/admin_stock · /admin_stock_detail <variant_id>\n/admin_void_stock <stock_id> <lý do>\n/admin_tickets · /admin_promos · /admin_broadcast <nội dung>\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block <telegram_id> <lý do> · /admin_unblock <telegram_id>\n/admin_recon · /admin_audit [action] · /admin_lookup <telegram_id>\n/admin_export · /admin_partners · /admin_sheet_sync",
-            "en": "Shop admin:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category <id> name|sort|hide|show <value>\n/admin_edit_product <id> name|sort|hide|show <value>\n/admin_edit_variant <id> price|label|hide|show <value>\n/admin_stock · /admin_stock_detail <variant_id>\n/admin_void_stock <stock_id> <reason>\n/admin_tickets · /admin_promos · /admin_broadcast <text>\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block <telegram_id> <reason> · /admin_unblock <telegram_id>\n/admin_recon · /admin_audit [action] · /admin_lookup <telegram_id>\n/admin_export · /admin_partners · /admin_sheet_sync",
+            "vi": "Quản trị shop:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category &lt;id&gt; name|sort|hide|show &lt;value&gt;\n/admin_edit_product &lt;id&gt; name|sort|hide|show &lt;value&gt;\n/admin_edit_variant &lt;id&gt; price|label|hide|show &lt;value&gt;\n/admin_stock · /admin_stock_detail &lt;variant_id&gt;\n/admin_void_stock &lt;stock_id&gt; &lt;lý do&gt;\n/admin_tickets · /admin_promos · /admin_broadcast &lt;nội dung&gt;\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block &lt;telegram_id&gt; &lt;lý do&gt; · /admin_unblock &lt;telegram_id&gt;\n/admin_recon · /admin_audit [action] · /admin_lookup &lt;telegram_id&gt;\n/admin_export · /admin_partners · /admin_google_create [email] · /admin_sheet_sync",
+            "en": "Shop admin:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category &lt;id&gt; name|sort|hide|show &lt;value&gt;\n/admin_edit_product &lt;id&gt; name|sort|hide|show &lt;value&gt;\n/admin_edit_variant &lt;id&gt; price|label|hide|show &lt;value&gt;\n/admin_stock · /admin_stock_detail &lt;variant_id&gt;\n/admin_void_stock &lt;stock_id&gt; &lt;reason&gt;\n/admin_tickets · /admin_promos · /admin_broadcast &lt;text&gt;\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block &lt;telegram_id&gt; &lt;reason&gt; · /admin_unblock &lt;telegram_id&gt;\n/admin_recon · /admin_audit [action] · /admin_lookup &lt;telegram_id&gt;\n/admin_export · /admin_partners · /admin_google_create [email] · /admin_sheet_sync",
         },
         "report_shop": {
             "vi": "Báo cáo {days} ngày — {shop}\nDoanh thu: {revenue} (đơn đã thanh toán {orders})\nNạp ví: {topups} · Hoàn bảo hành: {refunds} · Giảm giá: {discounts}\nKhách: {customers} · Ticket mở: {tickets} · Kho: {stock}",
@@ -407,8 +407,8 @@ STRINGS.update(
             "en": "Flash sale #{id}: variant {variant} at {price}, {units} units, ends {ends}.",
         },
         "api_key_created": {
-            "vi": "API key (chỉ hiện một lần, lưu ngay):\n<code>{key}</code>\nDùng header Authorization: Bearer <key> cho /api/v1/products, /api/v1/orders.",
-            "en": "API key (shown once, save it now):\n<code>{key}</code>\nUse Authorization: Bearer <key> for /api/v1/products, /api/v1/orders.",
+            "vi": "API key (chỉ hiện một lần, lưu ngay):\n<code>{key}</code>\nDùng header Authorization: Bearer &lt;key&gt; cho /api/v1/products, /api/v1/orders.",
+            "en": "API key (shown once, save it now):\n<code>{key}</code>\nUse Authorization: Bearer &lt;key&gt; for /api/v1/products, /api/v1/orders.",
         },
         "webhook_created": {
             "vi": "Webhook #{id} cho order.paid/order.delivered.\nSecret ký HMAC (chỉ hiện một lần): <code>{secret}</code>",
@@ -451,6 +451,22 @@ STRINGS.update(
         "usage_admin_sheet_sync": {
             "vi": "Cú pháp: /admin_sheet_sync [spreadsheet_id]",
             "en": "Usage: /admin_sheet_sync [spreadsheet_id]",
+        },
+        "google_workspace_created": {
+            "vi": "Đã tạo Google Sheets + thư mục Drive cho shop.\nSheets: {sheet_url}\nDrive: {folder_url}",
+            "en": "Created Google Sheets + Drive folder for the shop.\nSheets: {sheet_url}\nDrive: {folder_url}",
+        },
+        "google_workspace_existing": {
+            "vi": "Shop đã có Google Sheets + thư mục Drive, không tạo trùng.\nSheets: {sheet_url}\nDrive: {folder_url}",
+            "en": "The shop already has Google Sheets + a Drive folder; nothing duplicated.\nSheets: {sheet_url}\nDrive: {folder_url}",
+        },
+        "google_workspace_shared": {
+            "vi": "Đã chia sẻ cả hai cho {email} (quyền chỉnh sửa).",
+            "en": "Shared both with {email} (editor access).",
+        },
+        "usage_admin_google_create": {
+            "vi": "Cú pháp: /admin_google_create [email_chia_sẻ] [force]",
+            "en": "Usage: /admin_google_create [share_email] [force]",
         },
 "plans_header": {"vi": "Gói dịch vụ:", "en": "Service plans:"},
         "plan_line": {
@@ -513,12 +529,12 @@ STRINGS.update(
         "webhook_disabled": {"vi": "Đã tắt webhook #{id}.", "en": "Webhook #{id} disabled."},
         "empty_list": {"vi": "(trống)", "en": "(empty)"},
         "usage_platform_plans": {
-            "vi": "Cú pháp: /platform_plans | /platform_seed_plans | /platform_plan_edit <plan_id> price <vnd> | limit <key> <value|none> | feature <name> <on|off> | active <on|off>",
-            "en": "Usage: /platform_plans | /platform_seed_plans | /platform_plan_edit <plan_id> price <vnd> | limit <key> <value|none> | feature <name> <on|off> | active <on|off>",
+            "vi": "Cú pháp: /platform_plans | /platform_seed_plans | /platform_plan_edit &lt;plan_id&gt; price &lt;vnd&gt; | limit &lt;key&gt; &lt;value|none&gt; | feature &lt;name&gt; &lt;on|off&gt; | active &lt;on|off&gt;",
+            "en": "Usage: /platform_plans | /platform_seed_plans | /platform_plan_edit &lt;plan_id&gt; price &lt;vnd&gt; | limit &lt;key&gt; &lt;value|none&gt; | feature &lt;name&gt; &lt;on|off&gt; | active &lt;on|off&gt;",
         },
         "usage_admin_members": {
-            "vi": "Cú pháp: /admin_members | /admin_member_add <telegram_id> [owner|staff] | /admin_member_remove <telegram_id>",
-            "en": "Usage: /admin_members | /admin_member_add <telegram_id> [owner|staff] | /admin_member_remove <telegram_id>",
+            "vi": "Cú pháp: /admin_members | /admin_member_add &lt;telegram_id&gt; [owner|staff] | /admin_member_remove &lt;telegram_id&gt;",
+            "en": "Usage: /admin_members | /admin_member_add &lt;telegram_id&gt; [owner|staff] | /admin_member_remove &lt;telegram_id&gt;",
         },
         "usage_admin_drive_backup": {
             "vi": "Cú pháp: /admin_drive_backup [folder_id]",
