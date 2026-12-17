@@ -23,6 +23,8 @@ VI = re.compile(
 ALLOWED_VI_FRAGMENTS = {
     "bot/keyboards.py": 1,  # "Tiếng Việt" language-picker label
     "services/common.py": 1,  # "đ" currency suffix in format_money
+    # Google Sheets tab names requested in Vietnamese (data labels, not UI).
+    "services/google_sync.py": 8,
 }
 
 
