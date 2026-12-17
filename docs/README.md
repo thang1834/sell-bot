@@ -24,6 +24,7 @@ Bộ tài liệu khởi tạo, trạng thái **docs-only** (chưa có mã ứng 
 - [Kho và giữ hàng chống bán trùng](03-backend-data/stock-and-reservation.md)
 - [Thanh toán VCB hybrid và hợp đồng endpoint GAS](03-backend-data/payment-vcb-hybrid.md)
 - [Gói dịch vụ và giới hạn shop](03-backend-data/service-plans-and-limits.md)
+- [Partner API bán sỉ](03-backend-data/partner-api.md)
 
 ## 04 — Bảo mật và quyền riêng tư
 

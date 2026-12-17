@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     # HTTPS domain in production; empty disables the bot button.
     mini_app_base_url: str = ""
     public_api_rate_limit_per_minute: int = 120
+    partner_api_rate_limit_per_minute: int = 60
 
     # Phase 3: direct VCB adapter (42). Platform kill switch, off by
     # default. Protocol constants are configuration, never hard-coded;
@@ -90,6 +91,7 @@ class Settings(BaseSettings):
         "reconciliation_interval_seconds",
         "rate_limit_per_minute",
         "public_api_rate_limit_per_minute",
+        "partner_api_rate_limit_per_minute",
         "webhook_port",
     )
     @classmethod

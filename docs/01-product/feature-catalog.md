@@ -66,6 +66,14 @@ Nguồn duy nhất để tạo issue và GitHub Project. Đánh số ổn địn
 | 43 | Thanh toán bổ sung Telegram Stars, thẻ hoặc crypto theo nhu cầu thật | Thanh toán | P2 | Chỉ làm khi có nhu cầu và điều kiện pháp lý/vận hành rõ |
 | 44 | Thống kê nâng cao và dự báo nhu cầu nhập kho | Báo cáo | P2 | Xu hướng bán theo biến thể, gợi ý nhập hàng |
 
+## Bổ sung sau GĐ3
+
+| # | Tính năng | Nhóm | Ưu tiên | Mô tả ngắn |
+|---|---|---|---|---|
+| 45 | Partner API bán sỉ: số dư partner, giá sỉ theo bậc, mua qua API chống trùng | Tích hợp | P1 | X-API-Key theo partner, Idempotency-Key bắt buộc, min-qty theo biến thể |
+| 46 | Đồng bộ Google Sheets + sao lưu Google Drive theo shop | Vận hành | P2 | Service account, PostgreSQL vẫn là nguồn sự thật |
+| 47 | i18n triệt để vi/en cho bot, thông báo và Mini App | Trải nghiệm | P1 | Không còn chuỗi hiển thị hard-code ngoài hệ i18n |
+
 ## Quy ước tạo issue/Project
 
 - Mỗi tính năng là một issue riêng, tiêu đề mô tả đầy đủ kèm số thứ tự, ví dụ `18 · Đối soát VCB qua GAS của shop, chống xử lý trùng giao dịch ngân hàng`.

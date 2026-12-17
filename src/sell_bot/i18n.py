@@ -278,6 +278,76 @@ STRINGS.update(
 )
 
 
+STRINGS.update(
+    {
+        "partner_created": {
+            "vi": "Đã tạo partner #{id} ({code}). Cấp key bằng /admin_partner_key {id}.",
+            "en": "Partner #{id} ({code}) created. Issue a key with /admin_partner_key {id}.",
+        },
+        "partner_none": {"vi": "Shop chưa có partner nào.", "en": "This shop has no partners yet."},
+        "partner_list_title": {"vi": "Partner của shop:", "en": "Shop partners:"},
+        "partner_line": {
+            "vi": "#{id} {code} — {name} · {status} · số dư {balance}",
+            "en": "#{id} {code} — {name} · {status} · balance {balance}",
+        },
+        "partner_key_created": {
+            "vi": "Partner API key (chỉ hiện một lần, lưu ngay):\n<code>{key}</code>\nDùng header X-API-Key cho /api/partner/*.",
+            "en": "Partner API key (shown once, save it now):\n<code>{key}</code>\nUse the X-API-Key header for /api/partner/*.",
+        },
+        "partner_key_revoked": {"vi": "Đã thu hồi partner API key.", "en": "Partner API key revoked."},
+        "partner_status_set": {
+            "vi": "Partner #{id} nay ở trạng thái {status}.",
+            "en": "Partner #{id} is now {status}.",
+        },
+        "partner_balance_set": {
+            "vi": "Số dư partner mới: {balance}.",
+            "en": "New partner balance: {balance}.",
+        },
+        "wholesale_tier_set": {
+            "vi": "Biến thể #{variant}: từ {min_qty} món giá sỉ {price}/món.",
+            "en": "Variant #{variant}: wholesale {price}/unit from {min_qty} units.",
+        },
+        "wholesale_tier_removed": {"vi": "Đã tắt bậc giá sỉ.", "en": "Wholesale tier disabled."},
+        "min_order_qty_set": {
+            "vi": "Biến thể #{variant}: số lượng mua tối thiểu {min_qty}.",
+            "en": "Variant #{variant}: minimum order quantity {min_qty}.",
+        },
+        "usage_admin_partner_add": {
+            "vi": "Cú pháp: /admin_partner_add <mã> <tên partner>",
+            "en": "Usage: /admin_partner_add <code> <partner name>",
+        },
+        "usage_admin_partners": {"vi": "Cú pháp: /admin_partners", "en": "Usage: /admin_partners"},
+        "usage_admin_partner_key": {
+            "vi": "Cú pháp: /admin_partner_key <partner_id> [tên key]",
+            "en": "Usage: /admin_partner_key <partner_id> [key name]",
+        },
+        "usage_admin_partner_revoke_key": {
+            "vi": "Cú pháp: /admin_partner_revoke_key <key_id>",
+            "en": "Usage: /admin_partner_revoke_key <key_id>",
+        },
+        "usage_admin_partner_status": {
+            "vi": "Cú pháp: /admin_partner_suspend|resume <partner_id>",
+            "en": "Usage: /admin_partner_suspend|resume <partner_id>",
+        },
+        "usage_admin_partner_adjust": {
+            "vi": "Cú pháp: /admin_partner_adjust <partner_id> <số tiền +/- > [ghi chú]",
+            "en": "Usage: /admin_partner_adjust <partner_id> <amount +/- > [note]",
+        },
+        "usage_admin_wholesale": {
+            "vi": "Cú pháp: /admin_wholesale <variant_id> <số lượng tối thiểu> <đơn giá sỉ>",
+            "en": "Usage: /admin_wholesale <variant_id> <min quantity> <wholesale unit price>",
+        },
+        "usage_admin_wholesale_off": {
+            "vi": "Cú pháp: /admin_wholesale_off <variant_id> <số lượng tối thiểu>",
+            "en": "Usage: /admin_wholesale_off <variant_id> <min quantity>",
+        },
+        "usage_admin_min_qty": {
+            "vi": "Cú pháp: /admin_min_qty <variant_id> <số lượng tối thiểu>",
+            "en": "Usage: /admin_min_qty <variant_id> <minimum quantity>",
+        },
+    }
+)
+
 SUPPORTED_LANGUAGES = ("vi", "en")
 
 

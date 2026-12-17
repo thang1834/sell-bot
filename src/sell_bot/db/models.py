@@ -292,6 +292,7 @@ class Variant(Base, ShopScopedMixin, TimestampMixin):
     price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
     max_qty_per_order: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     max_qty_per_customer: Mapped[int | None] = mapped_column(Integer)
+    min_order_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     __table_args__ = (
@@ -858,4 +859,69 @@ class StarsPayment(Base, ShopScopedMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("shop_id", "telegram_charge_id", name="uq_stars_shop_charge"),
         CheckConstraint("stars_amount > 0", name="ck_stars_amount"),
+    )
+
+
+# -- Partner API: wholesale partners, tiers, partner keys --------------------
+
+
+class Partner(Base, ShopScopedMixin, TimestampMixin):
+    """Wholesale partner of one shop; balance lives in the linked wallet.
+
+    The linked Customer row is synthetic (negative telegram id) so partner
+    orders reuse the order/wallet/ledger flow without a Telegram account.
+    """
+
+    __tablename__ = "partners"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    __table_args__ = (
+        UniqueConstraint("shop_id", "code", name="uq_partners_shop_code"),
+        UniqueConstraint("shop_id", "customer_id", name="uq_partners_shop_customer"),
+        CheckConstraint("status IN ('active','suspended')", name="ck_partners_status"),
+        Index("ix_partners_shop_status", "shop_id", "status"),
+    )
+
+
+class PartnerApiKey(Base, ShopScopedMixin, TimestampMixin):
+    """Partner API key; only its SHA-256 hash is stored, shown once."""
+
+    __tablename__ = "partner_api_keys"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    partner_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("partners.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    key_prefix: Mapped[str] = mapped_column(String(20), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_partner_api_keys_shop_active", "shop_id", "is_active"),)
+
+
+class WholesaleTier(Base, ShopScopedMixin, TimestampMixin):
+    """Wholesale unit price for a variant from a minimum quantity."""
+
+    __tablename__ = "wholesale_tiers"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    variant_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("variants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    min_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price_vnd: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "shop_id", "variant_id", "min_quantity", name="uq_wholesale_shop_variant_min"
+        ),
+        CheckConstraint("min_quantity > 0", name="ck_wholesale_min_qty"),
+        CheckConstraint("unit_price_vnd >= 0", name="ck_wholesale_price"),
+        Index("ix_wholesale_shop_variant", "shop_id", "variant_id", "min_quantity"),
     )

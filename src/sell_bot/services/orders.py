@@ -141,7 +141,11 @@ class OrderService:
             shop_id=self._shop_id,
             customer_id=customer_id,
             status="pending_payment",
-            total_vnd=max(0, (unit_price_vnd or variant.price_vnd) * qty - discount_vnd),
+            total_vnd=max(
+                0,
+                (variant.price_vnd if unit_price_vnd is None else unit_price_vnd) * qty
+                - discount_vnd,
+            ),
             discount_vnd=discount_vnd,
             promo_code_id=promo_code_id,
             payment_method=payment_method,
@@ -158,7 +162,7 @@ class OrderService:
                 product_name=product.name,
                 variant_label=label,
                 qty=qty,
-                unit_price_vnd=unit_price_vnd or variant.price_vnd,
+                unit_price_vnd=variant.price_vnd if unit_price_vnd is None else unit_price_vnd,
             )
         )
         await self._session.flush()
@@ -206,6 +210,7 @@ class OrderService:
         order: Order,
         unit_price_vnd: int,
         flash_quote,
+        skip_loyalty: bool = False,
     ) -> None:
         subtotal = unit_price_vnd * qty
         discount = 0
@@ -218,7 +223,13 @@ class OrderService:
                 order_id=order.id,
             )
             order.promo_code_id = promo.id
-        loyalty = await self._growth.loyalty_discount(customer_id, max(0, subtotal - discount))
+        loyalty = (
+            0
+            if skip_loyalty
+            else await self._growth.loyalty_discount(
+                customer_id, max(0, subtotal - discount)
+            )
+        )
         order.discount_vnd = discount
         order.loyalty_discount_vnd = loyalty
         order.total_vnd = max(0, subtotal - discount - loyalty)
@@ -358,6 +369,10 @@ class OrderService:
         *,
         idempotency_key: str,
         promo_code: str | None = None,
+        unit_price_override_vnd: int | None = None,
+        payment_method: str = "wallet",
+        skip_loyalty: bool = False,
+        bypass_qty_limits: bool = False,
     ) -> CheckoutResult:
         await require_shop_can_sell(self._session, self._shop_id)
         await self._customer(customer_id)
@@ -371,20 +386,35 @@ class OrderService:
                 already_processed=True,
             )
         variant, product = await self._variant_product(variant_id)
-        self._validate_qty(variant, qty)
-        await self._validate_customer_limit(customer_id, variant, qty)
+        if bypass_qty_limits:
+            if qty <= 0:
+                raise InvalidStateError("quantity must be positive")
+        else:
+            self._validate_qty(variant, qty)
+            await self._validate_customer_limit(customer_id, variant, qty)
         unit_price, flash_quote = await self._price_order(customer_id, variant, qty)
+        if unit_price_override_vnd is not None:
+            # Partner wholesale price; a live flash sale can only lower it,
+            # and flash units are still claimed in _apply_discounts.
+            unit_price = min(unit_price, unit_price_override_vnd)
         order = await self._create_order(
             customer_id,
             variant,
             product,
             qty,
-            "wallet",
+            payment_method,
             idempotency_key,
             unit_price_vnd=unit_price,
         )
         await self._apply_discounts(
-            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+            promo_code,
+            customer_id,
+            variant,
+            qty,
+            order,
+            unit_price,
+            flash_quote,
+            skip_loyalty=skip_loyalty,
         )
         if order.total_vnd > 0:
             await self._wallet.debit(
@@ -484,7 +514,13 @@ class OrderService:
             unit_price_vnd=unit_price,
         )
         await self._apply_discounts(
-            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+            promo_code,
+            customer_id,
+            variant,
+            qty,
+            order,
+            unit_price,
+            flash_quote,
         )
         if order.total_vnd <= 0:
             raise InvalidStateError(
@@ -527,7 +563,13 @@ class OrderService:
             unit_price_vnd=unit_price,
         )
         await self._apply_discounts(
-            promo_code, customer_id, variant, qty, order, unit_price, flash_quote
+            promo_code,
+            customer_id,
+            variant,
+            qty,
+            order,
+            unit_price,
+            flash_quote,
         )
         if order.total_vnd <= 0:
             raise InvalidStateError("order total is zero; confirm the free order via wallet")

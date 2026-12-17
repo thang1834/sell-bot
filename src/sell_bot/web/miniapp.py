@@ -34,6 +34,7 @@ from sell_bot.services.growth import GrowthService
 from sell_bot.services.orders import OrderService
 from sell_bot.services.public_api import PublicApiService, authenticate_api_key
 from sell_bot.services.wallet import WalletService
+from sell_bot.web.partner_api import register_partner_routes
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_INIT_DATA_AGE_SECONDS = 24 * 3600
@@ -237,3 +238,4 @@ def register_web_routes(
     app.router.add_post("/api/miniapp/orders", miniapp_order)
     app.router.add_get("/api/v1/products", api_products)
     app.router.add_get("/api/v1/orders", api_orders)
+    register_partner_routes(app, settings, session_factory, cipher)
