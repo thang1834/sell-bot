@@ -13,18 +13,16 @@ import urllib.request
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "thang1834/sell-bot")
 TOKEN = os.environ.get("GH_TOKEN", "")
-TITLE = "[Bug] CI GĐ1 đỏ: ModuleNotFoundError: No module named 'tests'"
-BODY = """CI run https://github.com/thang1834/sell-bot/actions/runs/49797072932
-(commit 0524ab2) đỏ ở bước Pytest:
+TITLE = "[Bug] Mock GAS lọc số tiền khiến thiếu tiền không vào đối soát thủ công"
+BODY = """Scenario test trên VPS 17/12/2026: MockGasEndpoint lọc amount >= số tiền intent nên chuyển
+khoản thiếu tiền trả not_found, không tới nhánh manual_review, lệch GAS thật vốn trả matched kèm số
+tiền lệch.
 
-`ModuleNotFoundError: No module named 'tests'` tại `tests/test_phase1_bot_worker.py:12`.
-Chạy local xanh vì rootdir khác môi trường CI.
+Cách sửa (commit 4f36ffa): mock khớp theo mã thanh toán bất kể số tiền, thêm test
+test_mock_gas_underpayment_surfaces_as_matched. Scenario thiếu tiền -> đối soát thủ công -> gán đơn
+PASS sau sửa, 28/28 scenario đạt.
 
-Cách sửa (commit 87495d1): thêm `tests/__init__.py` và cấu hình pytest
-`pythonpath = [".", "src"]` trong `pyproject.toml`, kiểm chứng bằng
-`env -u PYTHONPATH pytest -q` xanh toàn bộ.
-
-Issue đóng khi CI trên main xanh trở lại; tái phát thì comment vào issue này.
+Issue đóng khi CI xanh; tái phát thì comment tại đây.
 """
 
 
@@ -66,7 +64,7 @@ def main() -> int:
             f"/issues/{existing['number']}/comments",
             {
                 "body": (
-                    "CI trên main đã xanh trở lại sau commit sửa 87495d1. "
+                    "CI trên main đã xanh sau commit sửa 4f36ffa. "
                     "Đóng issue; tái phát thì mở lại/comment tại đây."
                 )
             },
