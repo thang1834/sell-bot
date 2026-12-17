@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sell_bot.db.models import PromoCode, PromoRedemption
 from sell_bot.security.roles import Actor, Role, record_admin_action
-from sell_bot.services.common import aware, utcnow
+from sell_bot.services.common import aware, get_shop, require_feature, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError
 
 
@@ -53,6 +53,9 @@ class PromoService:
         variant_ids: list[int] | None = None,
     ) -> PromoCode:
         self._require_owner(actor)
+        await require_feature(
+            self._session, await get_shop(self._session, self._shop_id), "promo"
+        )
         if kind not in ("percent", "fixed"):
             raise InvalidStateError("promo kind must be percent or fixed")
         if value <= 0 or (kind == "percent" and value > 100):

@@ -39,7 +39,7 @@ from sell_bot.db.models import (
     Wallet,
 )
 from sell_bot.security.roles import Actor, Role, record_admin_action
-from sell_bot.services.common import aware, get_shop, utcnow
+from sell_bot.services.common import aware, get_shop, require_feature, utcnow
 from sell_bot.services.errors import InvalidStateError
 from sell_bot.services.reports import ReportService
 
@@ -407,6 +407,9 @@ class GoogleSyncService:
     async def sync_sheets(self, actor: Actor) -> dict:
         """Sync operational tabs; failure is recorded, never breaks selling."""
         self._require_owner(actor)
+        await require_feature(
+            self._session, await get_shop(self._session, self._shop_id), "google_sheets"
+        )
         config = await self.config()
         if not config.spreadsheet_id:
             raise GoogleSyncError("spreadsheet_id is not configured for this shop")
@@ -447,6 +450,11 @@ class GoogleSyncService:
     async def backup_to_drive(self, actor: Actor, *, database_dump: bytes | None = None) -> dict:
         """Upload shop JSON export (+ optional DB dump); prune to keep N."""
         self._require_owner(actor)
+        await require_feature(
+            self._session,
+            await get_shop(self._session, self._shop_id),
+            "google_drive_backup",
+        )
         config = await self.config()
         if not config.drive_folder_id:
             raise GoogleSyncError("drive_folder_id is not configured for this shop")

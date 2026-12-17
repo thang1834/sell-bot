@@ -24,6 +24,14 @@ class PlanLimitError(DomainError):
         self.limit = limit
 
 
+class PlanFeatureError(DomainError):
+    code = "plan_feature"
+
+    def __init__(self, feature: str) -> None:
+        super().__init__(f"plan does not include feature: {feature}")
+        self.feature = feature
+
+
 class OutOfStockError(DomainError):
     code = "out_of_stock"
 

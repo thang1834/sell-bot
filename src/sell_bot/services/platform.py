@@ -12,11 +12,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sell_bot.crypto import SecretCipher
 from sell_bot.db.models import (
+    Customer,
     ServicePlan,
     Shop,
     ShopBot,
@@ -28,6 +29,7 @@ from sell_bot.payments.adapter import PaymentAdapter, PaymentCheckRequest, Payme
 from sell_bot.security.roles import Actor, Role, record_admin_action
 from sell_bot.services.common import get_shop, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError
+from sell_bot.services.plans import DEFAULT_PLANS
 
 # Returns (telegram_bot_id, username) for a token; injectable for tests.
 BotTokenVerifier = Callable[[str], Awaitable[tuple[int, str]]]
@@ -78,6 +80,197 @@ class PlatformService:
     async def list_shops(self, actor: Actor) -> list[Shop]:
         actor.require(Role.PLATFORM_ADMIN)
         result = await self._session.execute(select(Shop).order_by(Shop.id))
+        return list(result.scalars())
+
+    async def list_all_plans(self, actor: Actor) -> list[ServicePlan]:
+        actor.require(Role.PLATFORM_ADMIN)
+        result = await self._session.execute(select(ServicePlan).order_by(ServicePlan.id))
+        return list(result.scalars())
+
+    async def seed_default_plans(self, actor: Actor) -> list[ServicePlan]:
+        """Idempotent: create suggested plans that do not exist yet."""
+        actor.require(Role.PLATFORM_ADMIN)
+        plans = []
+        for name, (price, limits) in DEFAULT_PLANS.items():
+            plan = await self._session.scalar(
+                select(ServicePlan).where(ServicePlan.name == name)
+            )
+            if plan is None:
+                plan = await self.create_plan(actor, name, price, limits)
+            plans.append(plan)
+        return plans
+
+    async def update_plan(
+        self,
+        actor: Actor,
+        plan_id: int,
+        *,
+        price_vnd: int | None = None,
+        limit_key: str | None = None,
+        limit_value: object = None,
+        is_active: bool | None = None,
+    ) -> ServicePlan:
+        actor.require(Role.PLATFORM_ADMIN)
+        plan = await self._session.get(ServicePlan, plan_id)
+        if plan is None:
+            raise NotFoundError("service plan not found")
+        if price_vnd is not None:
+            if price_vnd < 0:
+                raise InvalidStateError("plan price cannot be negative")
+            plan.price_vnd = price_vnd
+        if limit_key:
+            limits = dict(plan.limits or {})
+            if limit_key.startswith("feature:"):
+                features = dict(limits.get("features") or {})
+                features[limit_key.split(":", 1)[1]] = bool(limit_value)
+                limits["features"] = features
+            elif limit_value is None:
+                limits.pop(limit_key, None)
+            else:
+                limits[limit_key] = limit_value
+            plan.limits = limits
+        if is_active is not None:
+            plan.is_active = is_active
+        await self._session.flush()
+        await record_admin_action(
+            self._session, actor, "plan_updated", target_type="service_plan",
+            target_id=str(plan.id),
+            detail={"price_vnd": plan.price_vnd, "is_active": plan.is_active},
+        )
+        return plan
+
+    async def shops_by_plan(self, actor: Actor, plan_id: int) -> list[Shop]:
+        actor.require(Role.PLATFORM_ADMIN)
+        result = await self._session.execute(
+            select(Shop).where(Shop.plan_id == plan_id).order_by(Shop.id)
+        )
+        return list(result.scalars())
+
+    async def expiring_shops(self, actor: Actor, within_days: int = 7) -> list[Shop]:
+        actor.require(Role.PLATFORM_ADMIN)
+        deadline = utcnow() + timedelta(days=max(within_days, 0))
+        result = await self._session.execute(
+            select(Shop)
+            .where(Shop.plan_expires_at.is_not(None), Shop.plan_expires_at <= deadline)
+            .order_by(Shop.plan_expires_at)
+        )
+        return list(result.scalars())
+
+    async def shop_detail(self, actor: Actor, shop_id: int) -> dict:
+        """Platform view of one shop: plan, members, counts, config presence."""
+        actor.require(Role.PLATFORM_ADMIN)
+        shop = await get_shop(self._session, shop_id)
+        plan = await self._session.get(ServicePlan, shop.plan_id) if shop.plan_id else None
+        members = list(
+            (
+                await self._session.execute(
+                    select(ShopMember)
+                    .where(ShopMember.shop_id == shop_id)
+                    .order_by(ShopMember.id)
+                )
+            ).scalars()
+        )
+        customers = await self._session.scalar(
+            select(func.count()).select_from(Customer).where(Customer.shop_id == shop_id)
+        )
+        bot = await self._session.scalar(
+            select(ShopBot).where(ShopBot.shop_id == shop_id)
+        )
+        payment = await self._session.scalar(
+            select(ShopPaymentConfig).where(ShopPaymentConfig.shop_id == shop_id)
+        )
+        return {
+            "shop": shop,
+            "plan": plan,
+            "members": members,
+            "customers": int(customers or 0),
+            "bot_username": bot.username if bot else None,
+            "payment_configured": bool(payment and payment.is_active),
+            "bank_code": payment.bank_code if payment else None,
+            "account_no": payment.account_no if payment else None,
+        }
+
+    async def list_members(self, actor: Actor, shop_id: int) -> list[ShopMember]:
+        self._require_shop_manager(actor, shop_id)
+        result = await self._session.execute(
+            select(ShopMember).where(ShopMember.shop_id == shop_id).order_by(ShopMember.id)
+        )
+        return list(result.scalars())
+
+    async def add_member(
+        self, actor: Actor, shop_id: int, telegram_user_id: int, role: str = "staff"
+    ) -> ShopMember:
+        self._require_shop_manager(actor, shop_id)
+        if role not in ("owner", "staff"):
+            raise InvalidStateError("member role must be owner or staff")
+        shop = await get_shop(self._session, shop_id)
+        existing = await self._session.scalar(
+            select(ShopMember).where(
+                ShopMember.shop_id == shop_id,
+                ShopMember.telegram_user_id == telegram_user_id,
+            )
+        )
+        if existing is not None:
+            existing.role = role
+            await self._session.flush()
+            return existing
+        from sell_bot.services.common import enforce_limit
+
+        await enforce_limit(self._session, shop, "max_staff", ShopMember)
+        member = ShopMember(
+            shop_id=shop_id, telegram_user_id=telegram_user_id, role=role
+        )
+        self._session.add(member)
+        await self._session.flush()
+        await record_admin_action(
+            self._session, replace(actor, shop_id=shop_id), "shop_member_added",
+            target_type="shop", target_id=str(shop_id),
+            detail={"telegram_user_id": telegram_user_id, "role": role},
+        )
+        return member
+
+    async def remove_member(
+        self, actor: Actor, shop_id: int, telegram_user_id: int
+    ) -> None:
+        self._require_shop_manager(actor, shop_id)
+        member = await self._session.scalar(
+            select(ShopMember).where(
+                ShopMember.shop_id == shop_id,
+                ShopMember.telegram_user_id == telegram_user_id,
+            )
+        )
+        if member is None:
+            raise NotFoundError("shop member not found")
+        owners = await self._session.scalar(
+            select(func.count()).select_from(ShopMember).where(
+                ShopMember.shop_id == shop_id, ShopMember.role == "owner"
+            )
+        )
+        if member.role == "owner" and int(owners or 0) <= 1:
+            raise InvalidStateError("cannot remove the last shop owner")
+        await self._session.delete(member)
+        await self._session.flush()
+        await record_admin_action(
+            self._session, replace(actor, shop_id=shop_id), "shop_member_removed",
+            target_type="shop", target_id=str(shop_id),
+            detail={"telegram_user_id": telegram_user_id},
+        )
+
+    async def list_customers(
+        self, actor: Actor, shop_id: int, query: str = "", limit: int = 20
+    ) -> list[Customer]:
+        self._require_shop_manager(actor, shop_id)
+        stmt = select(Customer).where(
+            Customer.shop_id == shop_id, Customer.telegram_user_id > 0
+        )
+        if query:
+            stmt = stmt.where(
+                Customer.display_name.ilike(f"%{query}%")
+                | Customer.username.ilike(f"%{query}%")
+            )
+        result = await self._session.execute(
+            stmt.order_by(Customer.id.desc()).limit(max(1, min(limit, 100)))
+        )
         return list(result.scalars())
 
     async def create_shop(

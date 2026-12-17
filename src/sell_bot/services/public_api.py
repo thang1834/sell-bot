@@ -29,7 +29,7 @@ from sell_bot.db.models import (
     WebhookEndpoint,
 )
 from sell_bot.security.roles import Actor, Role, record_admin_action
-from sell_bot.services.common import aware, utcnow
+from sell_bot.services.common import aware, get_shop, require_feature, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError
 
 API_SCOPES = ("products:read", "orders:read")
@@ -118,6 +118,9 @@ class PublicApiService:
         self, actor: Actor, name: str, scopes: list[str] | None = None
     ) -> tuple[ShopApiKey, str]:
         self._require_owner(actor)
+        await require_feature(
+            self._session, await get_shop(self._session, self._shop_id), "public_api"
+        )
         chosen = list(scopes or API_SCOPES)
         if not chosen or any(scope not in API_SCOPES for scope in chosen):
             raise InvalidStateError(f"scopes must be within {API_SCOPES}")
@@ -163,6 +166,9 @@ class PublicApiService:
         self, actor: Actor, url: str, events: list[str] | None = None
     ) -> tuple[WebhookEndpoint, str]:
         self._require_owner(actor)
+        await require_feature(
+            self._session, await get_shop(self._session, self._shop_id), "webhook"
+        )
         if not url.startswith("https://"):
             raise InvalidStateError("webhook url must use https")
         chosen = list(events or WEBHOOK_EVENTS)
@@ -186,6 +192,32 @@ class PublicApiService:
             target_id=str(endpoint.id),
         )
         return endpoint, secret
+
+    async def list_webhooks(self) -> list[WebhookEndpoint]:
+        result = await self._session.execute(
+            select(WebhookEndpoint)
+            .where(WebhookEndpoint.shop_id == self._shop_id)
+            .order_by(WebhookEndpoint.id)
+        )
+        return list(result.scalars())
+
+    async def disable_webhook(self, actor: Actor, webhook_id: int) -> WebhookEndpoint:
+        self._require_owner(actor)
+        endpoint = await self._session.scalar(
+            select(WebhookEndpoint).where(
+                WebhookEndpoint.shop_id == self._shop_id,
+                WebhookEndpoint.id == webhook_id,
+            )
+        )
+        if endpoint is None:
+            raise NotFoundError("webhook not found")
+        endpoint.is_active = False
+        await self._session.flush()
+        await record_admin_action(
+            self._session, actor, "webhook_disabled", target_type="webhook",
+            target_id=str(endpoint.id),
+        )
+        return endpoint
 
     async def list_products(self) -> list[dict]:
         rows = (

@@ -27,7 +27,7 @@ from sell_bot.db.models import (
     Variant,
 )
 from sell_bot.security.roles import Actor, Role, record_admin_action
-from sell_bot.services.common import aware, utcnow
+from sell_bot.services.common import aware, get_shop, require_feature, utcnow
 from sell_bot.services.errors import InvalidStateError, NotFoundError
 from sell_bot.services.wallet import WalletService
 
@@ -320,6 +320,9 @@ class GrowthService:
         max_units: int,
     ) -> FlashSale:
         self._require_owner(actor)
+        await require_feature(
+            self._session, await get_shop(self._session, self._shop_id), "flash_sale"
+        )
         variant = await self._session.scalar(
             select(Variant).where(Variant.shop_id == self._shop_id, Variant.id == variant_id)
         )

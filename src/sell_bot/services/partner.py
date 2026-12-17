@@ -30,7 +30,7 @@ from sell_bot.db.models import (
     WholesaleTier,
 )
 from sell_bot.security.roles import Actor, Role, record_admin_action
-from sell_bot.services.common import aware, utcnow
+from sell_bot.services.common import aware, enforce_limit, get_shop, require_feature, utcnow
 from sell_bot.services.errors import (
     InsufficientBalanceError,
     InvalidStateError,
@@ -82,6 +82,9 @@ class PartnerService:
 
     async def create_partner(self, actor: Actor, code: str, name: str) -> Partner:
         self._require_owner(actor)
+        shop = await get_shop(self._session, self._shop_id)
+        await require_feature(self._session, shop, "partner_api")
+        await enforce_limit(self._session, shop, "max_partners", Partner)
         code = code.strip().lower()
         name = name.strip()
         if not code or not name:

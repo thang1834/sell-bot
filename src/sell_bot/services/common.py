@@ -9,7 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sell_bot.db.models import ServicePlan, Shop
-from sell_bot.services.errors import NotFoundError, PlanLimitError, ShopClosedError
+from sell_bot.services.errors import (
+    NotFoundError,
+    PlanFeatureError,
+    PlanLimitError,
+    ShopClosedError,
+)
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -77,3 +82,19 @@ async def enforce_limit(
     )
     if int(count or 0) + extra > int(limit):
         raise PlanLimitError(limit_key, int(limit))
+
+
+async def feature_enabled(session: AsyncSession, shop: Shop, feature: str) -> bool:
+    """Feature flags live in plan limits JSON; missing flag means enabled.
+
+    Shops without a plan keep every feature (legacy/trial behaviour); a plan
+    opts out explicitly with {"features": {"partner_api": false}}.
+    """
+    limits = await plan_limits(session, shop)
+    features = limits.get("features") or {}
+    return bool(features.get(feature, True))
+
+
+async def require_feature(session: AsyncSession, shop: Shop, feature: str) -> None:
+    if not await feature_enabled(session, shop, feature):
+        raise PlanFeatureError(feature)

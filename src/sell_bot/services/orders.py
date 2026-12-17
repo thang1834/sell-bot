@@ -37,8 +37,20 @@ from sell_bot.db.models import (
 from sell_bot.payments.adapter import PaymentAdapter, PaymentCheckRequest, PaymentStatus
 from sell_bot.security.roles import Actor, Role, record_admin_action
 from sell_bot.services.catalog import CatalogService, warranty_expiry
-from sell_bot.services.common import aware, format_money, get_shop, require_shop_can_sell, utcnow
-from sell_bot.services.errors import InvalidStateError, NotFoundError, OutOfStockError
+from sell_bot.services.common import (
+    aware,
+    format_money,
+    get_shop,
+    plan_limits,
+    require_shop_can_sell,
+    utcnow,
+)
+from sell_bot.services.errors import (
+    InvalidStateError,
+    NotFoundError,
+    OutOfStockError,
+    PlanLimitError,
+)
 from sell_bot.services.growth import GrowthService
 from sell_bot.services.notifications import ShopEvent
 from sell_bot.services.promos import PromoService
@@ -137,6 +149,7 @@ class OrderService:
         promo_code_id: int | None = None,
         unit_price_vnd: int | None = None,
     ) -> Order:
+        await self._enforce_monthly_order_limit()
         order = Order(
             shop_id=self._shop_id,
             customer_id=customer_id,
@@ -167,6 +180,25 @@ class OrderService:
         )
         await self._session.flush()
         return order
+
+    async def _enforce_monthly_order_limit(self) -> None:
+        shop = await get_shop(self._session, self._shop_id)
+        limit = (await plan_limits(self._session, shop)).get("max_orders_per_month")
+        if limit is None:
+            return
+        from sqlalchemy import func
+
+        now = utcnow()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        count = await self._session.scalar(
+            select(func.count()).select_from(Order).where(
+                Order.shop_id == self._shop_id,
+                Order.created_at >= month_start,
+                Order.status != "cancelled",
+            )
+        )
+        if int(count or 0) >= int(limit):
+            raise PlanLimitError("max_orders_per_month", int(limit))
 
     def _validate_qty(self, variant: Variant, qty: int) -> None:
         if qty <= 0 or qty > variant.max_qty_per_order:
