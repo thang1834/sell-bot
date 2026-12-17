@@ -72,6 +72,21 @@ async def test_mock_gas_matched_not_found_and_error():
     assert result.error_code == "bank_unavailable"
 
 
+async def test_mock_gas_underpayment_surfaces_as_matched():
+    # Like the real GAS endpoint, matching is by payment code only: an
+    # underpayment returns matched with its real amount so sell-bot can
+    # route it to manual review instead of treating it as not_found.
+    endpoint = MockGasEndpoint(
+        shared_secret=SECRET,
+        transfers=[MockBankTransfer("tx-short", "NAPABC123", 40_000)],
+    )
+    result = await MockGasAdapter(endpoint).check_payment(
+        REQUEST, endpoint="https://gas.example/check", shared_secret=SECRET
+    )
+    assert result.status is PaymentStatus.MATCHED
+    assert result.bank_tx_id == "tx-short" and result.amount_vnd == 40_000
+
+
 def test_mock_gas_rejects_replay_and_bad_signature():
     endpoint = MockGasEndpoint(shared_secret=SECRET)
     body = REQUEST.payload(SECRET, timestamp=int(time.time()), nonce="same-nonce")

@@ -44,9 +44,10 @@ class MockGasEndpoint:
         if self.force_error:
             return {"status": "error", "error_code": "bank_unavailable"}
         for transfer in self.transfers:
-            if transfer.payment_code == body["payment_code"] and transfer.amount_vnd >= int(
-                body["amount"]
-            ):
+            # Match by payment code only, like the real GAS endpoint: an
+            # underpayment must surface as matched with its real amount so
+            # sell-bot can route it to manual review instead of not_found.
+            if transfer.payment_code == body["payment_code"]:
                 return {
                     "status": "matched",
                     "bank_tx_id": transfer.bank_tx_id,
