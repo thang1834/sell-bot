@@ -25,3 +25,39 @@
 - `scripts/restore_db.py <file.dump>`: mặc định chỉ kiểm chứng bằng `pg_restore --list`. Khôi phục thật cần thêm `--restore` và biến môi trường `RESTORE_CONFIRM=yes`; nên khôi phục vào CSDL scratch trước, kiểm tra giải mã mẫu, rồi mới khôi phục production.
 - `scripts/export_shop.py --shop-id <id> --output <file.json>`: xuất dữ liệu một shop (danh mục/sản phẩm/biến thể/khách/ví/sổ cái/đơn/ticket/metadata kho) dạng JSON; không xuất token bot hay shared secret GAS. Chỉ thêm `--with-stock` khi chủ shop yêu cầu rõ mới kèm nội dung kho đã giải mã. Trong bot: `/admin_export` và `/admin_export_stock` (chủ shop, có audit).
 - Đối soát thủ công: `/admin_recon` xem hàng chờ, `/admin_recon_add <bank_tx_id> <số tiền> [mã thanh toán] [ghi chú]` nhập giao dịch sai mã/thiếu/thừa, rồi cộng ví/gán đơn/hoàn/từ chối; mỗi mã giao dịch ngân hàng chỉ xử lý một lần.
+
+## Đồng bộ Google Sheets + sao lưu Google Drive
+
+PostgreSQL vẫn là **nguồn sự thật**; Sheets/Drive chỉ là kênh lưu/đồng bộ phụ
+để xem số liệu và giữ bản sao ngoài máy chủ. Hệ thống không đọc ngược Sheets
+làm dữ liệu chính.
+
+Chuẩn bị một lần (nền tảng):
+
+1. Google Cloud Console: tạo project, bật **Google Sheets API** và **Google Drive API**.
+2. Tạo **service account**, tạo khoá JSON, đặt file ngoài git trên máy chủ và
+   trỏ `GOOGLE_SERVICE_ACCOUNT_FILE=/đường/dẫn/service-account.json` trong `.env`.
+   Không lưu nội dung file vào CSDL, không gửi qua chat.
+3. Mỗi shop: tạo spreadsheet + thư mục Drive, **chia sẻ cả hai cho email
+   service account** (quyền Editor), lấy spreadsheet ID và folder ID từ URL.
+4. Chủ shop cấu hình trong bot:
+   `/admin_google_config <spreadsheet_id> <drive_folder_id> [interval_phút] [số bản giữ]`.
+
+Vận hành:
+
+- `/admin_sheet_sync [spreadsheet_id]`: đồng bộ ngay 4 tab **Sản phẩm / Tồn
+  kho / Đơn hàng / Ví-Báo cáo** (chỉ số liệu vận hành; không xuất nội dung
+  kho, token hay secret). Tab chưa có sẽ được tạo. Trạng thái/lần sync cuối
+  lưu trong `shop_google_configs`, có audit; lỗi sync báo rõ mã HTTP và
+  không làm hỏng luồng bán.
+- Đồng bộ định kỳ: đặt interval theo shop khi cấu hình (hoặc mặc định nền
+  tảng `GOOGLE_SYNC_INTERVAL_MINUTES`); worker kiểm tra mỗi vòng đối soát,
+  shop nào quá hạn mới sync. Interval 0 = chỉ sync tay.
+- `/admin_drive_backup [folder_id]`: xuất JSON shop (không nội dung kho)
+  tải lên thư mục Drive, tên `sell-bot-<shop>-<thời gian>.json`, giữ N bản
+  gần nhất (`backup_keep`, mặc định `GOOGLE_DRIVE_BACKUP_KEEP=7`), bản cũ
+  hơn bị xoá trên Drive. Bản sao lưu CSDL `pg_dump` từ `scripts/backup_db.py`
+  có thể tải kèm qua service khi vận hành tự động hoá.
+- Lỗi thường gặp: `403` = chưa chia sẻ spreadsheet/thư mục cho email service
+  account; `404` = sai ID; thiếu `GOOGLE_SERVICE_ACCOUNT_FILE` = nền tảng
+  chưa cấu hình khoá.

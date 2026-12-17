@@ -925,3 +925,29 @@ class WholesaleTier(Base, ShopScopedMixin, TimestampMixin):
         CheckConstraint("unit_price_vnd >= 0", name="ck_wholesale_price"),
         Index("ix_wholesale_shop_variant", "shop_id", "variant_id", "min_quantity"),
     )
+
+class ShopGoogleConfig(Base, ShopScopedMixin, TimestampMixin):
+    """Per-shop Google Sheets/Drive sync target (secondary copy only).
+
+    PostgreSQL stays the source of truth; Sheets/Drive are never read back
+    as primary data. The service-account JSON lives on disk outside git.
+    """
+
+    __tablename__ = "shop_google_configs"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True)
+    spreadsheet_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    drive_folder_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    sync_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sync_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    backup_keep: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sync_status: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    last_sync_detail: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    last_backup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_backup_status: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    last_backup_detail: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    __table_args__ = (
+        UniqueConstraint("shop_id", name="uq_shop_google_configs_shop"),
+        CheckConstraint("sync_interval_minutes >= 0", name="ck_google_sync_interval"),
+        CheckConstraint("backup_keep > 0", name="ck_google_backup_keep"),
+    )

@@ -6,6 +6,8 @@ Mọi thay đổi đáng kể của dự án ghi tại đây, mới nhất ở t
 
 ### Thêm mới
 
+- 2026-12-17: Kênh lưu data Google Sheets + Google Drive theo shop (service account JWT ký bằng cryptography, REST qua aiohttp, không thêm dependency; đồng bộ 4 tab Sản phẩm/Tồn kho/Đơn hàng/Ví-Báo cáo chỉ số liệu vận hành, không nội dung kho/token/secret; lệnh /admin_google_config, /admin_sheet_sync, /admin_drive_backup; đồng bộ định kỳ theo interval shop/nền tảng trong worker; sao lưu JSON shop lên Drive đặt tên theo thời gian, giữ N bản; trạng thái/lần sync cuối + audit, lỗi báo rõ không hỏng luồng bán; PostgreSQL vẫn là nguồn sự thật; migration 0006).
+
 - 2026-12-17: i18n triệt để vi/en: toàn bộ chuỗi hiển thị hard-code trong handlers giai đoạn 1–3, thông báo service (sự kiện có mã + tham số, render theo ngôn ngữ người nhận ở bot/worker), dòng Usage admin và Mini App (từ điển vi/en theo Telegram language_code) chuyển vào hệ i18n; key thừa đã dùng hoặc xoá; test parity + quét hard-code baseline về 0 (trừ nhãn "Tiếng Việt" và hậu tố tiền "đ" có lý do).
 
 - 2026-12-17: Partner API bán sỉ theo shop (partner + số dư ví/sổ cái riêng, API key hash hiện một lần/thu hồi được, khoá/mở partner, cộng/trừ số dư thủ công có audit; endpoint products/balance/orders/orders-history/order detail với header X-API-Key, rate-limit 60/phút/key cấu hình được, Idempotency-Key bắt buộc chống trừ/giao hai lần, giá sỉ theo bậc + số lượng mua tối thiểu theo biến thể, flash sale chỉ hạ giá thêm; lỗi 401/402/403/404/409/422/429 rõ mã; lệnh admin partner/wholesale/min-qty trong bot; docs partner-api.md; migration 0005).

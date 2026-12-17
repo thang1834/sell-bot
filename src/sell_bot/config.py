@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     mini_app_base_url: str = ""
     public_api_rate_limit_per_minute: int = 120
     partner_api_rate_limit_per_minute: int = 60
+    # Google Sheets/Drive sync (optional; service-account JSON stays on disk,
+    # never in the database or chat).
+    google_service_account_file: str = ""
+    google_sync_interval_minutes: int = 0  # platform default; 0 = manual only
+    google_drive_backup_keep: int = 7
 
     # Phase 3: direct VCB adapter (42). Platform kill switch, off by
     # default. Protocol constants are configuration, never hard-coded;
@@ -92,6 +97,7 @@ class Settings(BaseSettings):
         "rate_limit_per_minute",
         "public_api_rate_limit_per_minute",
         "partner_api_rate_limit_per_minute",
+        "google_drive_backup_keep",
         "webhook_port",
     )
     @classmethod

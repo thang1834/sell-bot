@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sell_bot.bot.handlers import router
+from sell_bot.bot.handlers_google import router as google_router
 from sell_bot.bot.handlers_partner import router as partner_router
 from sell_bot.bot.handlers_phase1 import router as phase1_router
 from sell_bot.bot.handlers_phase2 import router as phase2_router
@@ -79,6 +80,7 @@ async def build_fleet(
     dispatcher.update.outer_middleware(
         RateLimitMiddleware(RateLimiter(redis, settings.rate_limit_per_minute))
     )
+    dispatcher.include_router(google_router)
     dispatcher.include_router(partner_router)
     dispatcher.include_router(phase3_router)
     dispatcher.include_router(phase2_router)
