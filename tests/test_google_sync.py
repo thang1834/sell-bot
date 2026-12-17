@@ -38,6 +38,19 @@ class MockGoogle:
             return 200, {"access_token": "mock-token"}
         if self.fail_status:
             return self.fail_status, {"error": {"message": "permission denied"}}
+        if method == "POST" and url.endswith("/v4/spreadsheets"):
+            return 200, {
+                "spreadsheetId": "created-sheet-1",
+                "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/created-sheet-1",
+            }
+        if method == "POST" and "/permissions" in url:
+            return 200, {"id": "perm-1", "role": json_body.get("role")}
+        if method == "POST" and "/drive/v3/files" in url and "upload" not in url:
+            return 200, {
+                "id": "created-folder-1",
+                "name": json_body.get("name"),
+                "webViewLink": "https://drive.google.com/drive/folders/created-folder-1",
+            }
         if method == "GET" and "/spreadsheets/" in url:
             return 200, {"sheets": [{"properties": {"title": "Sheet1"}}]}
         if method == "GET" and "/drive/v3/files" in url:
@@ -149,3 +162,71 @@ def test_service_account_jwt_signed():
     decoded = json.loads(base64.urlsafe_b64decode(claims + "=="))
     assert decoded["iss"] == "svc@example.iam.gserviceaccount.com"
     assert "spreadsheets" in decoded["scope"] and signature
+
+
+async def test_create_workspace_creates_shares_and_is_idempotent(session_factory):
+    mock = MockGoogle()
+    async with session_factory() as session:
+        shop, owner = await make_shop(session, slug="ws-shop", owner_id=100)
+        client = GoogleClient(transport=mock, access_token="mock-token")
+        service = GoogleSyncService(session, shop.id, CIPHER, client)
+        result = await service.create_workspace(owner, "owner@example.com")
+        await session.commit()
+        assert result["created"] is True
+        assert result["spreadsheet_id"] == "created-sheet-1"
+        assert result["drive_folder_id"] == "created-folder-1"
+        assert result["shared_with"] == "owner@example.com"
+        config = await service.config()
+        assert config.spreadsheet_id == "created-sheet-1"
+        assert config.drive_folder_id == "created-folder-1"
+        assert config.sync_enabled is True
+        # Second call: existing ids returned, no new create calls.
+        creates_before = len(
+            [c for c in mock.calls if c[0] == "POST" and "/permissions" not in c[1]]
+        )
+        again = await service.create_workspace(owner)
+        await session.commit()
+        assert again["created"] is False
+        assert again["spreadsheet_id"] == "created-sheet-1"
+        creates_after = len(
+            [c for c in mock.calls if c[0] == "POST" and "/permissions" not in c[1]]
+        )
+        assert creates_after == creates_before
+    sheet_create = [c for c in mock.calls if c[1].endswith("/v4/spreadsheets")]
+    assert sheet_create[0][2]["properties"]["title"].startswith("Sell Bot - ")
+    folder_create = [c for c in mock.calls if "/drive/v3/files" in c[1] and c[0] == "POST"]
+    assert folder_create[0][2]["name"] == "sell-bot-backup-ws-shop"
+    assert folder_create[0][2]["mimeType"] == "application/vnd.google-apps.folder"
+    shares = [c for c in mock.calls if "/permissions" in c[1]]
+    assert len(shares) == 2
+    assert all(c[2]["emailAddress"] == "owner@example.com" for c in shares)
+    assert all(c[2]["role"] == "writer" for c in shares)
+
+
+async def test_create_workspace_partial_config_and_force(session_factory):
+    mock = MockGoogle()
+    shop_id, owner = await _setup(session_factory, MockGoogle())
+    async with session_factory() as session:
+        client = GoogleClient(transport=mock, access_token="mock-token")
+        service = GoogleSyncService(session, shop_id, CIPHER, client)
+        # Already configured by _setup: idempotent, nothing created.
+        result = await service.create_workspace(owner)
+        assert result["created"] is False
+        assert result["spreadsheet_id"] == "sheet-123"
+        # Force creates fresh sheet + folder and overwrites config.
+        forced = await service.create_workspace(owner, force=True)
+        await session.commit()
+        assert forced["created"] is True
+        assert forced["spreadsheet_id"] == "created-sheet-1"
+        assert forced["drive_folder_id"] == "created-folder-1"
+
+
+async def test_create_workspace_api_error_and_bad_email(session_factory):
+    async with session_factory() as session:
+        shop, owner = await make_shop(session, slug="err-shop", owner_id=100)
+        client = GoogleClient(transport=MockGoogle(fail_status=403), access_token="mock-token")
+        service = GoogleSyncService(session, shop.id, CIPHER, client)
+        with pytest.raises(GoogleSyncError, match="403"):
+            await service.create_workspace(owner)
+        with pytest.raises(GoogleSyncError, match="email"):
+            await service.create_workspace(owner, "not-an-email")

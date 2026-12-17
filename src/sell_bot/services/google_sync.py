@@ -210,6 +210,48 @@ class GoogleClient:
     async def drive_delete(self, file_id: str) -> None:
         await self._call("DELETE", f"{DRIVE_BASE}/files/{file_id}")
 
+    async def create_spreadsheet(self, title: str) -> dict:
+        """Create a spreadsheet owned by the service account."""
+        payload = await self._call(
+            "POST",
+            SHEETS_BASE,
+            {"properties": {"title": title}},
+        )
+        spreadsheet_id = str(payload.get("spreadsheetId") or "")
+        if not spreadsheet_id:
+            raise GoogleSyncError("Google Sheets create returned no spreadsheetId")
+        return {
+            "id": spreadsheet_id,
+            "url": payload.get("spreadsheetUrl")
+            or f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}",
+        }
+
+    async def create_drive_folder(self, name: str) -> dict:
+        """Create a Drive folder owned by the service account."""
+        payload = await self._call(
+            "POST",
+            f"{DRIVE_BASE}/files?fields=id,name,webViewLink",
+            {"name": name, "mimeType": "application/vnd.google-apps.folder"},
+        )
+        folder_id = str(payload.get("id") or "")
+        if not folder_id:
+            raise GoogleSyncError("Google Drive folder create returned no id")
+        return {
+            "id": folder_id,
+            "url": payload.get("webViewLink")
+            or f"https://drive.google.com/drive/folders/{folder_id}",
+        }
+
+    async def share_file(self, file_id: str, email: str, role: str = "writer") -> dict:
+        """Share a file/folder the service account owns with one user."""
+        if role not in ("reader", "commenter", "writer"):
+            raise GoogleSyncError(f"unsupported share role: {role}")
+        return await self._call(
+            "POST",
+            f"{DRIVE_BASE}/files/{file_id}/permissions?sendNotificationEmail=false",
+            {"type": "user", "role": role, "emailAddress": email},
+        )
+
 
 class GoogleSyncService:
     TABS = ("Sản phẩm", "Tồn kho", "Đơn hàng", "Ví-Báo cáo")
@@ -282,6 +324,70 @@ class GoogleSyncService:
             },
         )
         return config
+
+    async def create_workspace(
+        self, actor: Actor, share_email: str = "", *, force: bool = False
+    ) -> dict:
+        """Create (once) the shop spreadsheet + Drive backup folder.
+
+        Idempotent: an already-configured shop returns its existing ids
+        without creating duplicates, unless ``force`` asks for fresh ones.
+        Partial config only creates the missing half. When ``share_email``
+        is given both items are shared with the shop owner (writer).
+        """
+        self._require_owner(actor)
+        shop = await get_shop(self._session, self._shop_id)
+        await require_feature(self._session, shop, "google_sheets")
+        await require_feature(self._session, shop, "google_drive_backup")
+        email = share_email.strip()
+        if email and "@" not in email:
+            raise GoogleSyncError("share email is not a valid email address")
+        config = await self.config()
+        created_sheet = created_folder = False
+        if force or not config.spreadsheet_id:
+            sheet = await self._client.create_spreadsheet(f"Sell Bot - {shop.name}")
+            config.spreadsheet_id = sheet["id"]
+            created_sheet = True
+        if force or not config.drive_folder_id:
+            folder = await self._client.create_drive_folder(f"sell-bot-backup-{shop.slug}")
+            config.drive_folder_id = folder["id"]
+            created_folder = True
+        config.sync_enabled = True
+        await self._session.flush()
+        shared = False
+        if email:
+            await self._client.share_file(config.spreadsheet_id, email)
+            await self._client.share_file(config.drive_folder_id, email)
+            shared = True
+        if created_sheet or created_folder or shared:
+            await record_admin_action(
+                self._session,
+                actor,
+                "google_workspace_created",
+                target_type="shop",
+                target_id=str(self._shop_id),
+                detail={
+                    "spreadsheet_id": config.spreadsheet_id,
+                    "drive_folder_id": config.drive_folder_id,
+                    "created_sheet": created_sheet,
+                    "created_folder": created_folder,
+                    "shared_with": email or None,
+                },
+            )
+        return {
+            "spreadsheet_id": config.spreadsheet_id,
+            "spreadsheet_url": (
+                f"https://docs.google.com/spreadsheets/d/{config.spreadsheet_id}"
+            ),
+            "drive_folder_id": config.drive_folder_id,
+            "drive_folder_url": (
+                f"https://drive.google.com/drive/folders/{config.drive_folder_id}"
+            ),
+            "created": created_sheet or created_folder,
+            "created_sheet": created_sheet,
+            "created_folder": created_folder,
+            "shared_with": email or None,
+        }
 
     async def _tab_rows(self, actor: Actor) -> dict[str, list[list]]:
         products = [["variant_id", "product", "variant", "category", "price_vnd", "visible"]]

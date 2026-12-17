@@ -6,6 +6,8 @@ Mọi thay đổi đáng kể của dự án ghi tại đây, mới nhất ở t
 
 ### Thêm mới
 
+- 2026-12-17: Bot tự tạo Google Sheets/Drive cho shop (`/admin_google_create [email] [force]`, chủ shop): service account tạo spreadsheet `Sell Bot - <tên shop>` + thư mục Drive `sell-bot-backup-<slug>`, lưu cấu hình, bật đồng bộ, chia sẻ cho email chủ shop quyền Editor; idempotent không tạo trùng trừ khi `force`; audit `google_workspace_created`; docs lưu ý quota Drive của service account.
+
 - 2026-12-17: Quản lý giá gói + quản trị toàn diện: seed sẵn 4 gói gợi ý trial/starter 99.000đ/pro 249.000đ/business 599.000đ full options (giá/limit/cờ tính năng là dữ liệu cấu hình sửa được, không hard-code logic; `/platform_seed_plans`, `scripts/seed_plans.py` idempotent), lệnh platform xem/sửa giá-limit-feature-bật/tắt gói, shop theo gói, shop sắp hết hạn, chi tiết shop; thực thi giới hạn đơn/tháng, partner, nhân viên và cờ tính năng promo/flash sale/Partner API/API/webhook/Google Sheets/Drive theo gói; lệnh chủ shop quản lý thành viên, xem khách, tóm tắt cấu hình shop (không lộ secret), liệt kê/thu hồi API key, liệt kê/tắt webhook; i18n vi/en cho chuỗi mới.
 
 - 2026-12-17: Kênh lưu data Google Sheets + Google Drive theo shop (service account JWT ký bằng cryptography, REST qua aiohttp, không thêm dependency; đồng bộ 4 tab Sản phẩm/Tồn kho/Đơn hàng/Ví-Báo cáo chỉ số liệu vận hành, không nội dung kho/token/secret; lệnh /admin_google_config, /admin_sheet_sync, /admin_drive_backup; đồng bộ định kỳ theo interval shop/nền tảng trong worker; sao lưu JSON shop lên Drive đặt tên theo thời gian, giữ N bản; trạng thái/lần sync cuối + audit, lỗi báo rõ không hỏng luồng bán; PostgreSQL vẫn là nguồn sự thật; migration 0006).

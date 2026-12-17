@@ -78,6 +78,37 @@ async def admin_google_config(message, shop_id, session_factory, cipher, setting
     await message.answer(text)
 
 
+@router.message(Command("admin_google_create"))
+async def admin_google_create(message, shop_id, session_factory, cipher, settings):
+    """Usage: /admin_google_create [share_email] [force]"""
+    if shop_id is None or message.from_user is None:
+        return
+    args = _args(message)
+    force = "force" in args
+    email = next((a for a in args if a != "force"), "")
+    async with session_factory() as session:
+        actor, language = await _context(session, message, shop_id, settings)
+        service = _service(session, shop_id, cipher, settings)
+        try:
+            result = await service.create_workspace(actor, email, force=force)
+            await session.commit()
+            key = "google_workspace_created" if result["created"] else "google_workspace_existing"
+            text = translate(
+                key,
+                language,
+                sheet_url=result["spreadsheet_url"],
+                folder_url=result["drive_folder_url"],
+            )
+            if result["shared_with"]:
+                text += "\n" + translate(
+                    "google_workspace_shared", language, email=html.escape(result["shared_with"])
+                )
+        except (DomainError, PermissionError) as exc:
+            await session.rollback()
+            text = translate("sheet_sync_failed", language, detail=html.escape(str(exc)))
+    await message.answer(text, disable_web_page_preview=True)
+
+
 @router.message(Command("admin_sheet_sync"))
 async def admin_sheet_sync(message, shop_id, session_factory, cipher, settings):
     if shop_id is None or message.from_user is None:

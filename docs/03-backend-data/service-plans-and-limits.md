@@ -70,7 +70,7 @@ Chủ shop (bot shop): catalog/kho (`/admin_categories`, `/admin_products`,
 `/admin_member_remove`), cấu hình (`/admin_shop_config`, `/admin_api_key`,
 `/admin_api_keys`, `/admin_api_key_revoke`, `/admin_webhook`,
 `/admin_webhooks`, `/admin_webhook_off`, `/admin_google_config`,
-`/admin_sheet_sync`, `/admin_drive_backup`, `/admin_vcb_direct`), báo cáo
+`/admin_google_create`, `/admin_sheet_sync`, `/admin_drive_backup`, `/admin_vcb_direct`), báo cáo
 (`/admin_report`, `/admin_orders_csv`, `/admin_forecast`, `/admin_lookup`,
 `/admin_audit`, `/admin_export`, `/admin_export_stock`). Màn hình cấu hình
 chỉ báo đã/chưa cấu hình, không hiện token/secret.

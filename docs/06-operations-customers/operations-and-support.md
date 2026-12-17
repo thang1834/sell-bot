@@ -38,10 +38,21 @@ Chuẩn bị một lần (nền tảng):
 2. Tạo **service account**, tạo khoá JSON, đặt file ngoài git trên máy chủ và
    trỏ `GOOGLE_SERVICE_ACCOUNT_FILE=/đường/dẫn/service-account.json` trong `.env`.
    Không lưu nội dung file vào CSDL, không gửi qua chat.
-3. Mỗi shop: tạo spreadsheet + thư mục Drive, **chia sẻ cả hai cho email
-   service account** (quyền Editor), lấy spreadsheet ID và folder ID từ URL.
-4. Chủ shop cấu hình trong bot:
-   `/admin_google_config <spreadsheet_id> <drive_folder_id> [interval_phút] [số bản giữ]`.
+3. Mỗi shop chọn một trong hai cách:
+   - **Bot tự tạo (khuyên dùng):** chủ shop gõ
+     `/admin_google_create [email_chủ_shop]` — service account tự tạo
+     spreadsheet `Sell Bot - <tên shop>` + thư mục Drive
+     `sell-bot-backup-<slug>`, lưu ID vào cấu hình shop, bật đồng bộ và
+     chia sẻ cả hai cho email chủ shop (quyền Editor) nếu có email. Lệnh
+     idempotent: đã có thì trả lại link cũ, không tạo trùng; thêm `force`
+     ở cuối mới tạo bộ mới. Lưu ý: file do service account sở hữu nên tính
+     vào **quota Drive của service account** (15 GB miễn phí dùng chung cho
+     mọi shop); khi gần đầy cần dọn bản sao lưu cũ, chuyển quyền sở hữu
+     hoặc dùng Shared Drive của Google Workspace.
+   - **Tự tạo tay:** tạo spreadsheet + thư mục Drive, **chia sẻ cả hai cho
+     email service account** (quyền Editor), lấy spreadsheet ID và folder
+     ID từ URL, rồi cấu hình trong bot:
+     `/admin_google_config <spreadsheet_id> <drive_folder_id> [interval_phút] [số bản giữ]`.
 
 Vận hành:
 
