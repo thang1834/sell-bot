@@ -283,7 +283,7 @@ async def test_miniapp_init_data_and_http_flow(session_factory):
     register_web_routes(app, settings, session_factory, CIPHER)
     async with TestClient(TestServer(app)) as client:
         page = await client.get("/miniapp/")
-        assert page.status == 200 and "Cửa hàng" in await page.text()
+        assert page.status == 200 and "Store" in await page.text()
         headers = {"X-Telegram-Init-Data": init_data}
         catalog = await client.get(f"/api/miniapp/catalog?shop_id={shop_id}", headers=headers)
         assert catalog.status == 200

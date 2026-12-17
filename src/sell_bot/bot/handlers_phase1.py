@@ -37,7 +37,11 @@ from sell_bot.services.catalog import CatalogService, warranty_label
 from sell_bot.services.common import format_datetime_vn, format_money, utcnow
 from sell_bot.services.errors import DomainError
 from sell_bot.services.growth import GrowthService
-from sell_bot.services.notifications import ShopEvent, shop_member_telegram_ids
+from sell_bot.services.notifications import (
+    ShopEvent,
+    recipient_language,
+    shop_member_telegram_ids,
+)
 from sell_bot.services.orders import CheckoutResult, OrderService, vietqr_url
 from sell_bot.services.platform import PlatformService
 from sell_bot.services.wallet import WalletService
@@ -65,7 +69,8 @@ async def _notify_owners(bot: Bot, session: AsyncSession, events: list[ShopEvent
     for event in events:
         for telegram_id in await shop_member_telegram_ids(session, event.shop_id):
             try:
-                await bot.send_message(telegram_id, html.escape(event.text))
+                language = await recipient_language(session, event.shop_id, telegram_id)
+                await bot.send_message(telegram_id, html.escape(event.render(language)))
             except Exception:  # owner may not have started the shop bot yet
                 logger.info("owner notify skipped shop=%s user=%s", event.shop_id, telegram_id)
 
@@ -367,8 +372,12 @@ async def handle_variant(callback, shop_id, session_factory, cipher: SecretCiphe
         f"<b>{html.escape(product.name)}</b> — {html.escape(label)} "
         f"{warranty_label(variant)}\n"
         f"{format_money(flash.unit_price_vnd if flash else variant.price_vnd)}"
-        f"{' FLASH còn ' + str(flash.remaining_units) + ' suất' if flash else ''}"
-        f" · {delivery}\n"
+        + (
+            " " + translate("flash_remaining_label", language, remaining=flash.remaining_units)
+            if flash
+            else ""
+        )
+        + f" · {delivery}\n"
         + translate("choose_qty", language)
     )
     await callback.message.edit_text(
@@ -420,6 +429,8 @@ async def handle_qty(callback, shop_id, session_factory, cipher: SecretCipher):
         balance=format_money(balance),
         after=format_money(balance - total),
     )
+    if balance < total:
+        text += "\n" + translate("insufficient_balance", language)
     rows = []
     if balance >= total:
         rows.append([(translate("btn_pay_wallet", language), f"buyw:{variant_id}:{qty}:{nonce}")])
@@ -911,11 +922,15 @@ async def admin_import_stock_start(message, state: FSMContext, shop_id, settings
         return
     parts = (message.text or "").split()
     if len(parts) < 2 or not parts[1].isdigit():
-        await message.answer("Usage: /admin_import_stock <variant_id>")
+        await message.answer(
+            translate(
+                "usage_generic", settings.default_language, usage="/admin_import_stock <variant_id>"
+            )
+        )
         return
     await state.set_state(Flow.import_stock)
     await state.update_data(variant_id=int(parts[1]))
-    await message.answer("Gửi kho: mỗi dòng một món.")
+    await message.answer(translate("admin_send_stock", settings.default_language))
 
 
 @router.message(Flow.import_stock)
@@ -986,7 +1001,9 @@ async def admin_queue(message, shop_id, session_factory, cipher, settings):
         for order in orders
     ]
     await message.answer(
-        "Đơn chờ giao tay:" if orders else "Không có đơn chờ giao tay.",
+        translate(
+            "admin_queue_title" if orders else "admin_queue_empty", settings.default_language
+        ),
         reply_markup=with_rows(buttons, []),
     )
 
@@ -996,7 +1013,7 @@ async def admin_deliver_start(callback, state: FSMContext, shop_id, settings):
     await state.set_state(Flow.manual_delivery)
     await state.update_data(order_id=int(callback.data.split(":")[1]))
     if callback.message is not None:
-        await callback.message.answer("Gửi nội dung giao: mỗi dòng một món.")
+        await callback.message.answer(translate("admin_send_delivery", settings.default_language))
     await callback.answer()
 
 

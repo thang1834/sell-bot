@@ -13,9 +13,10 @@ from sell_bot.config import TelegramMode, get_settings
 from sell_bot.crypto import SecretCipher
 from sell_bot.db.models import Customer
 from sell_bot.db.session import create_engine, create_session_factory
+from sell_bot.i18n import translate
 from sell_bot.logging_setup import setup_logging
 from sell_bot.payments.gas import GasPaymentAdapter
-from sell_bot.services.notifications import shop_member_telegram_ids
+from sell_bot.services.notifications import recipient_language, shop_member_telegram_ids
 from sell_bot.services.worker import run_worker_loop
 
 logger = logging.getLogger(__name__)
@@ -59,15 +60,23 @@ async def _run() -> None:
             async with session_factory() as session:
                 owner_ids = await shop_member_telegram_ids(session, shop_id)
                 customer = await session.get(Customer, customer_id) if customer_id else None
+                owner_languages = {
+                    telegram_id: await recipient_language(
+                        session, shop_id, telegram_id, settings.default_language
+                    )
+                    for telegram_id in owner_ids
+                }
             for event in result.events:
                 for telegram_id in owner_ids:
                     try:
-                        await bot.send_message(telegram_id, event.text)
+                        await bot.send_message(
+                            telegram_id, event.render(owner_languages[telegram_id])
+                        )
                     except Exception:
                         logger.info("owner notify skipped shop=%s", shop_id)
             if customer is not None and result.contents:
                 text = "\n".join(
-                    [f"Đơn #{result.order.id} đã giao"]
+                    [translate("order_delivered_notice", customer.language, order=result.order.id)]
                     + [f"<code>{content}</code>" for content in result.contents]
                 )
                 try:
@@ -97,9 +106,7 @@ async def _run() -> None:
 
                     http_runner = web.AppRunner(build_http_app(settings, fleet))
                     await http_runner.setup()
-                    site = web.TCPSite(
-                        http_runner, settings.webhook_host, settings.webhook_port
-                    )
+                    site = web.TCPSite(http_runner, settings.webhook_host, settings.webhook_port)
                     await site.start()
                     logger.info(
                         "mini app/api http server on %s:%d",

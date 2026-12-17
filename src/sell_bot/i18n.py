@@ -128,15 +128,7 @@ STRINGS.update(
             "vi": "Gửi tên sản phẩm cần tìm.",
             "en": "Send the product name to search.",
         },
-        "amount_prompt": {
-            "vi": "Gửi số tiền muốn nạp (ví dụ 100000).",
-            "en": "Send the top-up amount (e.g. 100000).",
-        },
         "invalid_amount": {"vi": "Số tiền không hợp lệ.", "en": "Invalid amount."},
-        "shop_closed": {
-            "vi": "Shop đang tạm ngừng bán, mời bạn quay lại sau.",
-            "en": "This shop is temporarily closed.",
-        },
         "support_title": {
             "vi": "Bảo hành/Hỗ trợ: mở Đơn hàng của tôi, chọn đơn cần hỗ trợ. Ticket bảo hành sẽ có ở giai đoạn sau.",
             "en": "Warranty/Support: open My orders and pick the order. Warranty tickets arrive in the next phase.",
@@ -166,7 +158,6 @@ STRINGS.update(
             "en": "Code {code} saves {discount}. New total: {total}",
         },
         "btn_stock_alert": {"vi": "Nhận tin khi có hàng", "en": "Notify me when in stock"},
-        "btn_stock_alert_off": {"vi": "Huỷ nhận tin", "en": "Cancel stock alert"},
         "stock_alert_on": {
             "vi": "Đã đăng ký. Shop nhập kho mới sẽ báo bạn một lần.",
             "en": "Subscribed. We will notify you once when stock arrives.",
@@ -215,10 +206,6 @@ STRINGS.update(
         "broadcast_on_done": {
             "vi": "Đã bật lại thông báo khuyến mãi từ shop này.",
             "en": "Promotional messages from this shop are on.",
-        },
-        "blocked_notice": {
-            "vi": "Tài khoản của bạn đang bị chặn tại shop này.",
-            "en": "Your account is blocked at this shop.",
         },
         "manual_credited": {
             "vi": "Shop đã đối soát thủ công và cộng {amount} vào ví của bạn.",
@@ -270,10 +257,6 @@ STRINGS.update(
             "vi": "Thanh toán {stars} Telegram Stars cho đơn #{order}",
             "en": "Pay {stars} Telegram Stars for order #{order}",
         },
-        "stars_disabled": {
-            "vi": "Shop chưa bật thanh toán Telegram Stars.",
-            "en": "This shop has not enabled Telegram Stars payment.",
-        },
     }
 )
 
@@ -294,7 +277,10 @@ STRINGS.update(
             "vi": "Partner API key (chỉ hiện một lần, lưu ngay):\n<code>{key}</code>\nDùng header X-API-Key cho /api/partner/*.",
             "en": "Partner API key (shown once, save it now):\n<code>{key}</code>\nUse the X-API-Key header for /api/partner/*.",
         },
-        "partner_key_revoked": {"vi": "Đã thu hồi partner API key.", "en": "Partner API key revoked."},
+        "partner_key_revoked": {
+            "vi": "Đã thu hồi partner API key.",
+            "en": "Partner API key revoked.",
+        },
         "partner_status_set": {
             "vi": "Partner #{id} nay ở trạng thái {status}.",
             "en": "Partner #{id} is now {status}.",
@@ -344,6 +330,131 @@ STRINGS.update(
         "usage_admin_min_qty": {
             "vi": "Cú pháp: /admin_min_qty <variant_id> <số lượng tối thiểu>",
             "en": "Usage: /admin_min_qty <variant_id> <minimum quantity>",
+        },
+    }
+)
+
+
+STRINGS.update(
+    {
+        "event_new_order_wallet": {
+            "vi": "Đơn mới #{order}: {product} x{qty}, {total} (ví).",
+            "en": "New order #{order}: {product} x{qty}, {total} (wallet).",
+        },
+        "event_new_order_transfer": {
+            "vi": "Đơn mới #{order}: {product} x{qty}, {total} (chuyển khoản).",
+            "en": "New order #{order}: {product} x{qty}, {total} (bank transfer).",
+        },
+        "event_awaiting_delivery": {
+            "vi": "Đơn #{order} chờ giao tay.",
+            "en": "Order #{order} is awaiting manual delivery.",
+        },
+        "event_low_stock": {
+            "vi": "Sắp hết kho: biến thể #{variant} còn {available} món.",
+            "en": "Low stock: variant #{variant} has {available} items left.",
+        },
+        "event_topup": {
+            "vi": "Nạp ví {amount} thành công, số dư {balance}.",
+            "en": "Top-up of {amount} succeeded, balance {balance}.",
+        },
+        "event_warranty_ticket": {
+            "vi": "Ticket bảo hành #{ticket} đơn #{order}: {reason}",
+            "en": "Warranty ticket #{ticket} for order #{order}: {reason}",
+        },
+        "flash_remaining_label": {
+            "vi": "FLASH còn {remaining} suất",
+            "en": "FLASH {remaining} left",
+        },
+        "admin_send_stock": {
+            "vi": "Gửi kho: mỗi dòng một món.",
+            "en": "Send stock: one item per line.",
+        },
+        "admin_queue_title": {"vi": "Đơn chờ giao tay:", "en": "Orders awaiting manual delivery:"},
+        "admin_queue_empty": {
+            "vi": "Không có đơn chờ giao tay.",
+            "en": "No orders awaiting manual delivery.",
+        },
+        "admin_send_delivery": {
+            "vi": "Gửi nội dung giao: mỗi dòng một món.",
+            "en": "Send delivery content: one item per line.",
+        },
+        "usage_generic": {"vi": "Cú pháp: {usage}", "en": "Usage: {usage}"},
+        "admin_menu_text": {
+            "vi": "Quản trị shop:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category <id> name|sort|hide|show <value>\n/admin_edit_product <id> name|sort|hide|show <value>\n/admin_edit_variant <id> price|label|hide|show <value>\n/admin_stock · /admin_stock_detail <variant_id>\n/admin_void_stock <stock_id> <lý do>\n/admin_tickets · /admin_promos · /admin_broadcast <nội dung>\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block <telegram_id> <lý do> · /admin_unblock <telegram_id>\n/admin_recon · /admin_audit [action] · /admin_lookup <telegram_id>\n/admin_export · /admin_partners · /admin_sheet_sync",
+            "en": "Shop admin:\n/admin_categories · /admin_products [category_id]\n/admin_edit_category <id> name|sort|hide|show <value>\n/admin_edit_product <id> name|sort|hide|show <value>\n/admin_edit_variant <id> price|label|hide|show <value>\n/admin_stock · /admin_stock_detail <variant_id>\n/admin_void_stock <stock_id> <reason>\n/admin_tickets · /admin_promos · /admin_broadcast <text>\n/admin_report [days] · /admin_orders_csv [days]\n/admin_block <telegram_id> <reason> · /admin_unblock <telegram_id>\n/admin_recon · /admin_audit [action] · /admin_lookup <telegram_id>\n/admin_export · /admin_partners · /admin_sheet_sync",
+        },
+        "report_shop": {
+            "vi": "Báo cáo {days} ngày — {shop}\nDoanh thu: {revenue} (đơn đã thanh toán {orders})\nNạp ví: {topups} · Hoàn bảo hành: {refunds} · Giảm giá: {discounts}\nKhách: {customers} · Ticket mở: {tickets} · Kho: {stock}",
+            "en": "Report {days} days — {shop}\nRevenue: {revenue} (paid orders {orders})\nTop-ups: {topups} · Warranty refunds: {refunds} · Discounts: {discounts}\nCustomers: {customers} · Open tickets: {tickets} · Stock: {stock}",
+        },
+        "report_platform_title": {
+            "vi": "Báo cáo nền tảng {days} ngày:",
+            "en": "Platform report {days} days:",
+        },
+        "report_platform_line": {
+            "vi": "{shop}: doanh thu {revenue} · {orders} đơn",
+            "en": "{shop}: revenue {revenue} · {orders} orders",
+        },
+        "ticket_order_ref": {"vi": " · đơn #{order}", "en": " · order #{order}"},
+        "state_on": {"vi": "bật", "en": "on"},
+        "state_off": {"vi": "tắt", "en": "off"},
+        "growth_summary": {
+            "vi": "Growth: referral {referral} {percent}%, tiers={tiers}, Stars {stars} ({price}/Star), thẻ/crypto tắt mặc định.",
+            "en": "Growth: referral {referral} {percent}%, tiers={tiers}, Stars {stars} ({price}/Star), card/crypto off by default.",
+        },
+        "flash_created": {
+            "vi": "Flash sale #{id}: biến thể {variant} giá {price}, {units} suất, kết thúc {ends}.",
+            "en": "Flash sale #{id}: variant {variant} at {price}, {units} units, ends {ends}.",
+        },
+        "api_key_created": {
+            "vi": "API key (chỉ hiện một lần, lưu ngay):\n<code>{key}</code>\nDùng header Authorization: Bearer <key> cho /api/v1/products, /api/v1/orders.",
+            "en": "API key (shown once, save it now):\n<code>{key}</code>\nUse Authorization: Bearer <key> for /api/v1/products, /api/v1/orders.",
+        },
+        "webhook_created": {
+            "vi": "Webhook #{id} cho order.paid/order.delivered.\nSecret ký HMAC (chỉ hiện một lần): <code>{secret}</code>",
+            "en": "Webhook #{id} for order.paid/order.delivered.\nHMAC signing secret (shown once): <code>{secret}</code>",
+        },
+        "forecast_title": {
+            "vi": "Dự báo nhập kho ({days} ngày gần nhất):",
+            "en": "Restock forecast (last {days} days):",
+        },
+        "forecast_line": {
+            "vi": "• {product} {variant}: bán {sold}, tồn {stock}, đủ ~{days_left} ngày, gợi ý nhập {reorder} ({urgency})",
+            "en": "• {product} {variant}: sold {sold}, stock {stock}, ~{days_left} days left, suggested reorder {reorder} ({urgency})",
+        },
+        "forecast_revenue_7d": {
+            "vi": "Doanh thu 7 ngày: {values}",
+            "en": "Revenue last 7 days: {values}",
+        },
+        "vcb_direct_state": {
+            "vi": "VCB trực tiếp đã {state} cho shop. Hãy xoá tin nhắn lệnh vừa gửi. Lưu ý: nền tảng phải bật VCB_DIRECT_ENABLED và xác nhận hằng số giao thức với ngân hàng thật trước khi đối soát trực tiếp chạy.",
+            "en": "Direct VCB is now {state} for this shop. Delete the command message you just sent. Note: the platform must enable VCB_DIRECT_ENABLED and confirm protocol constants with the real bank before direct reconciliation runs.",
+        },
+        "vcb_direct_off_state": {"vi": "tắt (quay về GAS)", "en": "off (back to GAS)"},
+        "order_delivered_notice": {"vi": "Đơn #{order} đã giao", "en": "Order #{order} delivered"},
+        "stars_not_payable": {
+            "vi": "Đơn không còn thanh toán được",
+            "en": "Order is no longer payable",
+        },
+        "sheet_sync_done": {
+            "vi": "Đã đồng bộ Google Sheets: {tabs} tab, {rows} dòng.",
+            "en": "Google Sheets sync done: {tabs} tabs, {rows} rows.",
+        },
+        "sheet_sync_failed": {
+            "vi": "Đồng bộ Google Sheets lỗi: {detail}",
+            "en": "Google Sheets sync failed: {detail}",
+        },
+        "drive_backup_done": {
+            "vi": "Đã sao lưu lên Google Drive: {name} (giữ {keep} bản).",
+            "en": "Backed up to Google Drive: {name} (keeping {keep}).",
+        },
+        "usage_admin_sheet_sync": {
+            "vi": "Cú pháp: /admin_sheet_sync [spreadsheet_id]",
+            "en": "Usage: /admin_sheet_sync [spreadsheet_id]",
+        },
+        "usage_admin_drive_backup": {
+            "vi": "Cú pháp: /admin_drive_backup [folder_id]",
+            "en": "Usage: /admin_drive_backup [folder_id]",
         },
     }
 )

@@ -226,9 +226,7 @@ class OrderService:
         loyalty = (
             0
             if skip_loyalty
-            else await self._growth.loyalty_discount(
-                customer_id, max(0, subtotal - discount)
-            )
+            else await self._growth.loyalty_discount(customer_id, max(0, subtotal - discount))
         )
         order.discount_vnd = discount
         order.loyalty_discount_vnd = loyalty
@@ -355,7 +353,7 @@ class OrderService:
             return ShopEvent(
                 kind="low_stock",
                 shop_id=self._shop_id,
-                text=f"Sắp hết kho: biến thể #{variant.id} còn {available} món.",
+                params={"variant": variant.id, "available": available},
             )
         return None
 
@@ -429,11 +427,15 @@ class OrderService:
         await self._promos.mark_redeemed(order.id)
         events = [
             ShopEvent(
-                kind="new_order",
+                kind="new_order_wallet",
                 shop_id=self._shop_id,
                 order_id=order.id,
-                text=f"Đơn mới #{order.id}: {product.name} x{qty}, "
-                f"{format_money(order.total_vnd)} (ví).",
+                params={
+                    "order": order.id,
+                    "product": product.name,
+                    "qty": qty,
+                    "total": format_money(order.total_vnd),
+                },
             )
         ]
         if variant.delivery_kind == "manual":
@@ -445,7 +447,7 @@ class OrderService:
                     kind="awaiting_delivery",
                     shop_id=self._shop_id,
                     order_id=order.id,
-                    text=f"Đơn #{order.id} chờ giao tay.",
+                    params={"order": order.id},
                 )
             )
             return CheckoutResult(order=order, events=events)
@@ -646,11 +648,15 @@ class OrderService:
         await self._promos.mark_redeemed(order.id)
         events = [
             ShopEvent(
-                kind="new_order",
+                kind="new_order_transfer",
                 shop_id=self._shop_id,
                 order_id=order.id,
-                text=f"Đơn mới #{order.id}: {item_row.product_name} x{item_row.qty}, "
-                f"{format_money(order.total_vnd)} (chuyển khoản).",
+                params={
+                    "order": order.id,
+                    "product": item_row.product_name,
+                    "qty": item_row.qty,
+                    "total": format_money(order.total_vnd),
+                },
             )
         ]
         if variant.delivery_kind == "manual":
@@ -662,7 +668,7 @@ class OrderService:
                     kind="awaiting_delivery",
                     shop_id=self._shop_id,
                     order_id=order.id,
-                    text=f"Đơn #{order.id} chờ giao tay.",
+                    params={"order": order.id},
                 )
             )
             return CheckoutResult(order=order, events=events)
@@ -818,8 +824,10 @@ class OrderService:
                     ShopEvent(
                         kind="topup",
                         shop_id=self._shop_id,
-                        text=f"Nạp ví {format_money(intent.amount_vnd)} thành công, "
-                        f"số dư {format_money(balance)}.",
+                        params={
+                            "amount": format_money(intent.amount_vnd),
+                            "balance": format_money(balance),
+                        },
                     )
                 ],
             )

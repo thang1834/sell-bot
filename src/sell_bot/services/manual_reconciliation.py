@@ -168,7 +168,7 @@ class ManualReconciliationService:
         )
         if not created:
             raise InvalidStateError("this bank transaction was already credited")
-        return await self._finish(actor, case, "credited", note or "Đã cộng vào ví khách.")
+        return await self._finish(actor, case, "credited", note)
 
     async def assign_to_intent(
         self, actor: Actor, case_id: int, *, intent_id: int | None = None, note: str = ""
@@ -195,9 +195,7 @@ class ManualReconciliationService:
         )
         if checkout.already_processed:
             raise InvalidStateError("this bank transaction was already processed")
-        result = await self._finish(
-            actor, case, "assigned", note or f"Đã gán cho mã {intent.code}."
-        )
+        result = await self._finish(actor, case, "assigned", note)
         result.checkout = checkout
         result.contents = checkout.contents
         return result
@@ -206,9 +204,7 @@ class ManualReconciliationService:
         """Record an out-of-band refund to the sender (no wallet movement)."""
         self._require_staff(actor)
         case = await self._open_case(case_id)
-        return await self._finish(
-            actor, case, "refunded", note or "Đã hoàn lại người chuyển ngoài bot."
-        )
+        return await self._finish(actor, case, "refunded", note)
 
     async def reject(self, actor: Actor, case_id: int, *, reason: str) -> ManualResult:
         self._require_staff(actor)

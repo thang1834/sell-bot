@@ -1,10 +1,32 @@
 "use strict";
+const I18N = {
+  vi: {
+    store: "Cửa hàng", loading: "Đang tải…", processing: "Đang xử lý…",
+    wallet: "Ví: ", tier: "Hạng ", discount: " · giảm ",
+    noProducts: "Shop chưa có sản phẩm.", manual: "giao tay", left: "còn ",
+    flash: " FLASH còn ", units: " suất", buy: "Mua bằng ví",
+    order: "Đơn #", buyFailed: "Không mua được: ", loadFailed: "Không tải được cửa hàng: ",
+  },
+  en: {
+    store: "Store", loading: "Loading…", processing: "Processing…",
+    wallet: "Wallet: ", tier: "Tier ", discount: " · ",
+    noProducts: "This shop has no products yet.", manual: "manual delivery", left: "left ",
+    flash: " FLASH ", units: " left", buy: "Buy with wallet",
+    order: "Order #", buyFailed: "Could not buy: ", loadFailed: "Could not load the store: ",
+  },
+};
+const tgUser = window.Telegram && window.Telegram.WebApp
+  ? window.Telegram.WebApp.initDataUnsafe.user : null;
+const lang = tgUser && String(tgUser.language_code || "").startsWith("en") ? "en" : "vi";
+const t = I18N[lang];
+document.documentElement.lang = lang;
+document.title = t.store;
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 const params = new URLSearchParams(location.search);
 const shopId = params.get("shop_id") || "";
 const initData = tg ? tg.initData : "";
-const money = (v) => v.toLocaleString("vi-VN") + "đ";
+const money = (v) => v.toLocaleString(lang === "en" ? "en-US" : "vi-VN") + "đ";
 const el = (id) => document.getElementById(id);
 
 async function api(path, options) {
@@ -19,7 +41,7 @@ async function api(path, options) {
 }
 
 async function buy(variantId) {
-  el("message").textContent = "Đang xử lý…";
+  el("message").textContent = t.processing;
   try {
     const result = await api("/api/miniapp/orders", {
       method: "POST",
@@ -29,11 +51,12 @@ async function buy(variantId) {
       }),
     });
     el("message").textContent =
-      "Đơn #" + result.order_id + " (" + result.status + ")\n" +
+      t.order + result.order_id + " (" + result.status + ")\n" +
       (result.contents || []).join("\n");
-    load();
+    el("products").innerHTML = "<p>" + t.loading + "</p>";
+load();
   } catch (err) {
-    el("message").textContent = "Không mua được: " + err.message;
+    el("message").textContent = t.buyFailed + err.message;
   }
 }
 
@@ -41,15 +64,15 @@ async function load() {
   try {
     const data = await api("/api/miniapp/catalog?shop_id=" + encodeURIComponent(shopId));
     el("shop-name").textContent = data.shop.name;
-    el("wallet").textContent = "Ví: " + money(data.wallet_balance_vnd);
+    el("wallet").textContent = t.wallet + money(data.wallet_balance_vnd);
     el("loyalty").textContent = data.loyalty.tier_name
-      ? "Hạng " + data.loyalty.tier_name + " · giảm " + data.loyalty.discount_percent + "%"
+      ? t.tier + data.loyalty.tier_name + t.discount + data.loyalty.discount_percent + "%"
       : "";
     const flash = {};
     (data.flash_sales || []).forEach((f) => { flash[f.variant_id] = f; });
     const main = el("products");
     main.innerHTML = "";
-    if (!data.products.length) main.textContent = "Shop chưa có sản phẩm.";
+    if (!data.products.length) main.textContent = t.noProducts;
     data.products.forEach((product) => {
       const box = document.createElement("section");
       box.className = "product";
@@ -62,18 +85,18 @@ async function load() {
         const sale = flash[variant.id];
         const price = sale ? sale.sale_price_vnd : variant.price_vnd;
         const stock = variant.available_stock === null
-          ? "giao tay" : "còn " + variant.available_stock;
+          ? t.manual : t.left + variant.available_stock;
         const label = document.createElement("span");
         label.textContent = [variant.duration_label, variant.label]
           .filter(Boolean).join(" ") + " · " + money(price) + " · " + stock;
         if (sale) {
           const tag = document.createElement("span");
           tag.className = "flash";
-          tag.textContent = " FLASH còn " + sale.remaining_units + " suất";
+          tag.textContent = t.flash + sale.remaining_units + t.units;
           label.appendChild(tag);
         }
         const button = document.createElement("button");
-        button.textContent = "Mua bằng ví";
+        button.textContent = t.buy;
         button.disabled = variant.available_stock === 0;
         button.onclick = () => buy(variant.id);
         row.appendChild(label);
@@ -83,7 +106,8 @@ async function load() {
       main.appendChild(box);
     });
   } catch (err) {
-    el("products").textContent = "Không tải được cửa hàng: " + err.message;
+    el("products").textContent = t.loadFailed + err.message;
   }
 }
+el("products").innerHTML = "<p>" + t.loading + "</p>";
 load();

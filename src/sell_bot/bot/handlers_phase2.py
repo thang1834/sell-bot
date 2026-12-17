@@ -31,7 +31,7 @@ from sell_bot.services.common import format_money, utcnow
 from sell_bot.services.engagement import EngagementService
 from sell_bot.services.errors import DomainError
 from sell_bot.services.manual_reconciliation import ManualReconciliationService
-from sell_bot.services.notifications import shop_member_telegram_ids
+from sell_bot.services.notifications import recipient_language, shop_member_telegram_ids
 from sell_bot.services.promos import PromoService
 from sell_bot.services.reports import ReportService
 from sell_bot.services.wallet import WalletService
@@ -109,7 +109,9 @@ async def handle_my_tickets(callback, shop_id, session_factory, cipher, settings
         lines.append(translate("no_tickets", language))
     for ticket in tickets:
         lines.append(
-            f"#{ticket.id} · đơn #{ticket.order_id} · {ticket.status}"
+            f"#{ticket.id}"
+            + translate("ticket_order_ref", language, order=ticket.order_id)
+            + f" · {ticket.status}"
             + (f" · {ticket.resolution}" if ticket.resolution else "")
         )
     await callback.message.edit_text(
@@ -160,7 +162,12 @@ async def handle_ticket_reason(
         for event in result.events:
             for telegram_id in await shop_member_telegram_ids(session, shop_id):
                 try:
-                    await message.bot.send_message(telegram_id, html.escape(event.text))
+                    await message.bot.send_message(
+                        telegram_id,
+                        html.escape(
+                            event.render(await recipient_language(session, shop_id, telegram_id))
+                        ),
+                    )
                 except Exception:
                     logger.info("ticket notify skipped shop=%s", shop_id)
     await message.answer(translate("ticket_created", language, ticket=result.ticket.id))
@@ -312,30 +319,20 @@ async def admin_menu(message, shop_id, session_factory, settings):
     if not actor.has_at_least(Role.SHOP_STAFF):
         await message.answer(translate("admin_only", settings.default_language))
         return
-    await message.answer(
-        "Quản trị shop:\n"
-        "/admin_categories · /admin_products [category_id]\n"
-        "/admin_edit_category <id> name|sort|hide|show <value>\n"
-        "/admin_edit_product <id> name|sort|hide|show <value>\n"
-        "/admin_edit_variant <id> price|sort|hide|show|maxqty|maxcustomer <value>\n"
-        "/admin_stock_detail · /admin_void_stock <stock_id> <reason>\n"
-        "/admin_tickets · /admin_ticket_replace <id> [content]\n"
-        "/admin_ticket_refund <id> · /admin_ticket_reject <id> <reason>\n"
-        "/admin_promo_add <CODE> percent|fixed <value> [max_uses] [per_customer] [days]\n"
-        "/admin_promos · /admin_promo_off <id>\n"
-        "/admin_broadcast <text> · /admin_report [days] · /admin_orders_csv\n"
-        "/admin_block <telegram_id> <reason> · /admin_unblock <telegram_id>\n"
-        "/admin_recon · /admin_recon_add <bank_tx> <amount> [code]\n"
-        "/admin_recon_credit <case> [telegram_id] · /admin_recon_assign <case> [intent]\n"
-        "/admin_recon_refund <case> · /admin_recon_reject <case> <reason>\n"
-        "/admin_audit [action] · /admin_lookup <telegram_id> · /admin_export"
-    )
+    await message.answer(translate("admin_menu_text", settings.default_language))
 
 
 async def _admin_catalog_edit(message, shop_id, session_factory, cipher, settings, kind):
     parts = (message.text or "").split(maxsplit=3)
     if shop_id is None or len(parts) < 3:
-        await _reply(message, "Usage: /admin_edit_* <id> <field> <value>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_edit_* <id> <field> <value>",
+            ),
+        )
         return
     target_id, field = int(parts[1]), parts[2]
     value = parts[3] if len(parts) > 3 else ""
@@ -454,7 +451,14 @@ async def admin_stock_detail(message, shop_id, session_factory, cipher, settings
 async def admin_void_stock(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split(maxsplit=2)
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_void_stock <stock_id> <reason>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_void_stock <stock_id> <reason>",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -507,7 +511,14 @@ async def admin_tickets(message, shop_id, session_factory, cipher, settings):
 async def admin_ticket_replace(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split(maxsplit=2)
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_ticket_replace <ticket_id> [manual content]")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_ticket_replace <ticket_id> [manual content]",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -530,7 +541,12 @@ async def admin_ticket_replace(message, shop_id, session_factory, cipher, settin
 async def admin_ticket_refund(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split()
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_ticket_refund <ticket_id>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic", settings.default_language, usage="/admin_ticket_refund <ticket_id>"
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -557,7 +573,14 @@ async def admin_ticket_refund(message, shop_id, session_factory, cipher, setting
 async def admin_ticket_reject(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split(maxsplit=2)
     if shop_id is None or len(parts) < 3:
-        await _reply(message, "Usage: /admin_ticket_reject <ticket_id> <reason>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_ticket_reject <ticket_id> <reason>",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -584,7 +607,14 @@ async def admin_promo_add(message, shop_id, session_factory, settings):
     """Usage: /admin_promo_add CODE percent|fixed value [max_uses] [per_customer] [days]"""
     parts = (message.text or "").split()
     if shop_id is None or len(parts) < 4:
-        await _reply(message, "Usage: /admin_promo_add CODE percent|fixed value [max] [per] [days]")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_promo_add CODE percent|fixed value [max] [per] [days]",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -633,7 +663,12 @@ async def admin_promos(message, shop_id, session_factory, settings):
 async def admin_promo_off(message, shop_id, session_factory, settings):
     parts = (message.text or "").split()
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_promo_off <promo_id>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic", settings.default_language, usage="/admin_promo_off <promo_id>"
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -654,7 +689,10 @@ async def admin_promo_off(message, shop_id, session_factory, settings):
 async def admin_broadcast(message, shop_id, session_factory, settings, sensitive_rate_limiter=None):
     parts = (message.text or "").split(maxsplit=1)
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_broadcast <text>")
+        await _reply(
+            message,
+            translate("usage_generic", settings.default_language, usage="/admin_broadcast <text>"),
+        )
         return
     if not await _sensitive_ok(sensitive_rate_limiter, shop_id, message.from_user.id, "broadcast"):
         await message.answer(translate("rate_limited", settings.default_language))
@@ -664,7 +702,16 @@ async def admin_broadcast(message, shop_id, session_factory, settings, sensitive
         try:
             plan = await EngagementService(session, shop_id).create_broadcast(actor, parts[1])
             campaign_id = plan.campaign.id
-            deliveries = [(d.id, d.telegram_user_id) for d in plan.deliveries]
+            deliveries = [
+                (
+                    d.id,
+                    d.telegram_user_id,
+                    await recipient_language(
+                        session, shop_id, d.telegram_user_id, settings.default_language
+                    ),
+                )
+                for d in plan.deliveries
+            ]
             content = plan.campaign.content
             await session.commit()
         except Exception as exc:
@@ -672,12 +719,12 @@ async def admin_broadcast(message, shop_id, session_factory, settings, sensitive
             await _reply(message, str(exc))
             return
     sent = failed = 0
-    for index, (delivery_id, telegram_id) in enumerate(deliveries):
+    for index, (delivery_id, telegram_id, recipient_lang) in enumerate(deliveries):
         error = ""
         try:
             await message.bot.send_message(
                 telegram_id,
-                html.escape(content) + translate("broadcast_footer", settings.default_language),
+                html.escape(content) + translate("broadcast_footer", recipient_lang),
             )
             sent += 1
             ok = True
@@ -716,15 +763,19 @@ async def admin_report(message, shop_id, session_factory, cipher, settings):
             await _reply(message, str(exc))
             return
         csv_bytes = service.report_csv(report)
-    text = (
-        f"Báo cáo {days} ngày — {report['shop_name']}\n"
-        f"Doanh thu: {format_money(report['revenue_vnd'])} "
-        f"(đơn đã thanh toán {report['orders_paid']}/{report['orders_total']})\n"
-        f"Nạp ví: {format_money(report['topup_vnd'])} · "
-        f"Hoàn bảo hành: {format_money(report['warranty_refund_vnd'])} · "
-        f"Giảm giá: {format_money(report['discount_vnd'])}\n"
-        f"Khách: {report['customers']} · Ticket mở: {report['open_tickets']} · "
-        f"Kho: {report['stock']}"
+    text = translate(
+        "report_shop",
+        settings.default_language,
+        days=days,
+        shop=report["shop_name"],
+        revenue=format_money(report["revenue_vnd"]),
+        orders=f"{report['orders_paid']}/{report['orders_total']}",
+        topups=format_money(report["topup_vnd"]),
+        refunds=format_money(report["warranty_refund_vnd"]),
+        discounts=format_money(report["discount_vnd"]),
+        customers=report["customers"],
+        tickets=report["open_tickets"],
+        stock=report["stock"],
     )
     await _reply(message, text)
     await message.answer_document(
@@ -759,11 +810,16 @@ async def platform_report(message, session_factory, cipher, settings):
         except Exception as exc:
             await _reply(message, str(exc))
             return
-    lines = [f"Báo cáo nền tảng {days} ngày:"]
+    lines = [translate("report_platform_title", settings.default_language, days=days)]
     for shop in report["shops"]:
         lines.append(
-            f"#{shop['shop_id']} {shop['shop_name']} [{shop['status']}] "
-            f"doanh thu {format_money(shop['revenue_vnd'])} đơn {shop['orders_paid']}"
+            translate(
+                "report_platform_line",
+                settings.default_language,
+                shop=f"#{shop['shop_id']} {shop['shop_name']} [{shop['status']}]",
+                revenue=format_money(shop["revenue_vnd"]),
+                orders=shop["orders_paid"],
+            )
         )
     await _reply(message, "\n".join(lines))
 
@@ -794,7 +850,14 @@ async def admin_audit(message, shop_id, session_factory, cipher, settings):
 async def platform_audit(message, session_factory, cipher, settings):
     parts = (message.text or "").split()
     if len(parts) < 2:
-        await _reply(message, "Usage: /platform_audit <shop_id> [action]")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/platform_audit <shop_id> [action]",
+            ),
+        )
         return
     shop_id = int(parts[1])
     async with session_factory() as session:
@@ -816,7 +879,12 @@ async def platform_audit(message, session_factory, cipher, settings):
 async def admin_lookup(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split()
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_lookup <telegram_user_id>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic", settings.default_language, usage="/admin_lookup <telegram_user_id>"
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -865,7 +933,14 @@ async def _admin_export(message, shop_id, session_factory, cipher, settings, wit
 async def admin_block(message, shop_id, session_factory, settings):
     parts = (message.text or "").split(maxsplit=2)
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_block <telegram_user_id> <reason>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_block <telegram_user_id> <reason>",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -887,7 +962,14 @@ async def admin_block(message, shop_id, session_factory, settings):
 async def admin_unblock(message, shop_id, session_factory, settings):
     parts = (message.text or "").split()
     if shop_id is None or len(parts) < 2:
-        await _reply(message, "Usage: /admin_unblock <telegram_user_id>")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_unblock <telegram_user_id>",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -944,7 +1026,14 @@ async def admin_recon(message, shop_id, session_factory, cipher, settings):
 async def admin_recon_add(message, shop_id, session_factory, cipher, settings):
     parts = (message.text or "").split(maxsplit=4)
     if shop_id is None or len(parts) < 3:
-        await _reply(message, "Usage: /admin_recon_add <bank_tx> <amount> [code] [description]")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage="/admin_recon_add <bank_tx> <amount> [code] [description]",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)
@@ -967,7 +1056,14 @@ async def admin_recon_add(message, shop_id, session_factory, cipher, settings):
 async def _recon_action(message, shop_id, session_factory, cipher, settings, action):
     parts = (message.text or "").split(maxsplit=2)
     if shop_id is None or len(parts) < 2:
-        await _reply(message, f"Usage: /admin_recon_{action} <case_id> ...")
+        await _reply(
+            message,
+            translate(
+                "usage_generic",
+                settings.default_language,
+                usage=f"/admin_recon_{action} <case_id> ...",
+            ),
+        )
         return
     async with session_factory() as session:
         actor = await _actor(session, message, shop_id, settings)

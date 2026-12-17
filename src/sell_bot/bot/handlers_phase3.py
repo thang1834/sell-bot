@@ -241,7 +241,10 @@ async def handle_pre_checkout(query, shop_id, session_factory, cipher, settings)
             )
     except Exception:
         ok = False
-    await query.answer(ok=ok, error_message=None if ok else "Order is no longer payable")
+    await query.answer(
+        ok=ok,
+        error_message=None if ok else translate("stars_not_payable", settings.default_language),
+    )
 
 
 @router.message(F.successful_payment)
@@ -273,7 +276,7 @@ async def handle_successful_payment(message, shop_id, session_factory, cipher, s
             return
     if result.contents:
         text = "\n".join(
-            [f"Đơn #{result.order.id} đã giao"]
+            [translate("order_delivered_notice", language, order=result.order.id)]
             + [f"<code>{html.escape(content)}</code>" for content in result.contents]
         )
         await message.answer(text)
@@ -288,7 +291,7 @@ async def handle_successful_payment(message, shop_id, session_factory, cipher, s
 async def admin_growth(message, shop_id, session_factory, cipher, settings):
     """Usage: /admin_growth referral_percent tiers_json stars vnd_per_star.
 
-    Example: /admin_growth 5 [{"name":"Bạc","min_spent_vnd":1000000,
+    Example: /admin_growth 5 [{"name":"Silver","min_spent_vnd":1000000,
     "discount_percent":3}] on 500  (use - to keep a value unchanged)
     """
     if shop_id is None or message.from_user is None:
@@ -314,14 +317,18 @@ async def admin_growth(message, shop_id, session_factory, cipher, settings):
             await session.commit()
         except (DomainError, ValueError, json.JSONDecodeError) as exc:
             await session.rollback()
-            await message.answer(f"Không lưu được: {html.escape(str(exc))}")
+            await message.answer(translate("error_generic", language, detail=html.escape(str(exc))))
             return
     await message.answer(
-        "Growth: referral "
-        f"{'bật' if config.referral_enabled else 'tắt'} "
-        f"{config.referral_commission_bps / 100:g}%, tiers={len(config.loyalty_tiers or [])}, "
-        f"Stars {'bật' if config.stars_enabled else 'tắt'} "
-        f"({format_money(config.vnd_per_star)}/Star), thẻ/crypto tắt mặc định."
+        translate(
+            "growth_summary",
+            language,
+            referral=translate("state_on" if config.referral_enabled else "state_off", language),
+            percent=f"{config.referral_commission_bps / 100:g}",
+            tiers=len(config.loyalty_tiers or []),
+            stars=translate("state_on" if config.stars_enabled else "state_off", language),
+            price=format_money(config.vnd_per_star),
+        )
     )
 
 
@@ -348,12 +355,20 @@ async def admin_flash(message, shop_id, session_factory, cipher, settings):
             await session.commit()
         except (DomainError, ValueError) as exc:
             await session.rollback()
-            await message.answer(f"Không tạo được flash sale: {html.escape(str(exc))}")
+            await message.answer(
+                translate("error_generic", settings.default_language, detail=html.escape(str(exc)))
+            )
             return
     await message.answer(
-        f"Flash sale #{sale.id}: biến thể {sale.variant_id} giá "
-        f"{format_money(sale.sale_price_vnd)}, {sale.max_units} suất, "
-        f"kết thúc {format_datetime_vn(sale.ends_at)}."
+        translate(
+            "flash_created",
+            settings.default_language,
+            id=sale.id,
+            variant=sale.variant_id,
+            price=format_money(sale.sale_price_vnd),
+            units=sale.max_units,
+            ends=format_datetime_vn(sale.ends_at),
+        )
     )
 
 
@@ -372,12 +387,12 @@ async def admin_api_key(message, shop_id, session_factory, cipher, settings):
             await session.commit()
         except DomainError as exc:
             await session.rollback()
-            await message.answer(f"Không tạo được API key: {html.escape(str(exc))}")
+            await message.answer(
+                translate("error_generic", settings.default_language, detail=html.escape(str(exc)))
+            )
             return
     await message.answer(
-        "API key (chỉ hiện một lần, lưu ngay):\n"
-        f"<code>{html.escape(raw_key)}</code>\n"
-        "Dùng header Authorization: Bearer <key> cho /api/v1/products, /api/v1/orders."
+        translate("api_key_created", settings.default_language, key=html.escape(raw_key))
     )
 
 
@@ -398,11 +413,17 @@ async def admin_webhook(message, shop_id, session_factory, cipher, settings):
             await session.commit()
         except DomainError as exc:
             await session.rollback()
-            await message.answer(f"Không tạo được webhook: {html.escape(str(exc))}")
+            await message.answer(
+                translate("error_generic", settings.default_language, detail=html.escape(str(exc)))
+            )
             return
     await message.answer(
-        f"Webhook #{endpoint.id} cho order.paid/order.delivered.\n"
-        f"Secret ký HMAC (chỉ hiện một lần): <code>{html.escape(secret)}</code>"
+        translate(
+            "webhook_created",
+            settings.default_language,
+            id=endpoint.id,
+            secret=html.escape(secret),
+        )
     )
 
 
@@ -420,19 +441,32 @@ async def admin_forecast(message, shop_id, session_factory, cipher, settings):
             )
             trend = await AnalyticsService(session, shop_id).daily_trend(actor, days=7)
         except DomainError as exc:
-            await message.answer(f"Không xem được dự báo: {html.escape(str(exc))}")
+            await message.answer(
+                translate("error_generic", settings.default_language, detail=html.escape(str(exc)))
+            )
             return
-    lines = [f"Dự báo nhập kho ({days} ngày gần nhất):"]
+    lines = [translate("forecast_title", settings.default_language, days=days)]
     for row in rows[:15]:
         days_left = row["days_of_stock_left"]
         lines.append(
-            f"• {html.escape(row['product_name'])} {html.escape(row['variant_label'])}: "
-            f"bán {row['sold_units']}, tồn {row['available_stock']}, "
-            f"đủ ~{days_left if days_left is not None else '—'} ngày, "
-            f"gợi ý nhập {row['suggested_reorder_qty']} ({row['urgency']})"
+            translate(
+                "forecast_line",
+                settings.default_language,
+                product=html.escape(row["product_name"]),
+                variant=html.escape(row["variant_label"]),
+                sold=row["sold_units"],
+                stock=row["available_stock"],
+                days_left=days_left if days_left is not None else "—",
+                reorder=row["suggested_reorder_qty"],
+                urgency=row["urgency"],
+            )
         )
     lines.append(
-        "Doanh thu 7 ngày: " + ", ".join(format_money(day["revenue_vnd"]) for day in trend)
+        translate(
+            "forecast_revenue_7d",
+            settings.default_language,
+            values=", ".join(format_money(day["revenue_vnd"]) for day in trend),
+        )
     )
     await message.answer("\n".join(lines)[:4000])
 
@@ -466,14 +500,12 @@ async def admin_vcb_direct(message, shop_id, session_factory, cipher, settings):
             await session.commit()
         except DomainError as exc:
             await session.rollback()
-            await message.answer(f"Không lưu được: {html.escape(str(exc))}")
+            await message.answer(
+                translate("error_generic", settings.default_language, detail=html.escape(str(exc)))
+            )
             return
-    state = "bật" if enabled else "tắt (quay về GAS)"
-    await message.answer(
-        f"VCB trực tiếp đã {state} cho shop. Hãy xoá tin nhắn lệnh vừa gửi. "
-        "Lưu ý: nền tảng phải bật VCB_DIRECT_ENABLED và xác nhận hằng số "
-        "giao thức với ngân hàng thật trước khi đối soát trực tiếp chạy."
-    )
+    state = translate("state_on" if enabled else "vcb_direct_off_state", settings.default_language)
+    await message.answer(translate("vcb_direct_state", settings.default_language, state=state))
 
 
 __all__ = ["router", "secrets"]

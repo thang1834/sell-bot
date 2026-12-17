@@ -35,6 +35,10 @@ class ShopContextMiddleware(BaseMiddleware):
         bot_id = bot.id if bot is not None else None
         if bot_id not in self._bot_shop_map:
             logger.warning("dropping update for unlinked bot id=%s", bot_id)
+            if isinstance(event, Message):
+                await event.answer(translate("unknown_shop_bot"))
+            elif isinstance(event, CallbackQuery):
+                await event.answer(translate("unknown_shop_bot"), show_alert=True)
             return None
         data["shop_id"] = self._bot_shop_map[bot_id]
         return await handler(event, data)

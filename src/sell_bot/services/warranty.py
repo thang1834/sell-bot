@@ -132,7 +132,11 @@ class WarrantyService:
                     kind="warranty_ticket",
                     shop_id=self._shop_id,
                     order_id=order.id,
-                    text=f"Ticket bảo hành #{ticket.id} đơn #{order.id}: {reason.strip()[:160]}",
+                    params={
+                        "ticket": ticket.id,
+                        "order": order.id,
+                        "reason": reason.strip()[:160],
+                    },
                 )
             ],
         )
@@ -189,7 +193,7 @@ class WarrantyService:
         ticket_id: int,
         *,
         replacement_content: str | None = None,
-        resolution: str = "Đã đổi món mới.",
+        resolution: str = "",
     ) -> TicketResult:
         self._require_staff(actor)
         ticket = await self._open_ticket(ticket_id)
@@ -269,9 +273,7 @@ class WarrantyService:
             customer_language=customer.language if customer else "vi",
         )
 
-    async def refund(
-        self, actor: Actor, ticket_id: int, *, resolution: str = "Đã hoàn vào ví."
-    ) -> TicketResult:
+    async def refund(self, actor: Actor, ticket_id: int, *, resolution: str = "") -> TicketResult:
         self._require_staff(actor)
         ticket = await self._open_ticket(ticket_id)
         delivery, _order, item, variant = await self._delivery_context(ticket.delivery_id)
@@ -290,7 +292,9 @@ class WarrantyService:
                 note=resolution.strip()[:300],
             )
         delivery.status = "refunded"
-        self._finish(ticket, actor, "refunded", f"{resolution.strip()} ({format_money(amount)})")
+        self._finish(
+            ticket, actor, "refunded", f"{resolution.strip()} ({format_money(amount)})".strip()
+        )
         await self._session.flush()
         await record_admin_action(
             self._session,

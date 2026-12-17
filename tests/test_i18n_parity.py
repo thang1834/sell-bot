@@ -1,10 +1,9 @@
-"""i18n parity and hard-coded string baseline.
+"""i18n parity: complete vi/en, no hard-coded user-facing Vietnamese.
 
-STRINGS must stay complete in both languages with matching placeholders,
-every translate() key must exist, and hard-coded Vietnamese user-facing
-fragments outside i18n.py must not grow beyond the audited baseline
-(2026-12-17 scenario audit). Lower the baseline as strings move into
-STRINGS; never raise it without a deliberate decision.
+Every user-facing string lives in STRINGS (bot) or the Mini App dictionary.
+The only allowed Vietnamese fragments outside i18n.py are the language
+picker label "Tiếng Việt" (keyboards.py) and the currency suffix "đ"
+(services/common.py format_money) — both intentional, documented here.
 """
 
 import ast
@@ -12,7 +11,8 @@ import re
 import string
 from pathlib import Path
 
-from sell_bot.i18n import STRINGS
+from sell_bot.i18n import STRINGS, translate
+from sell_bot.services.notifications import ShopEvent
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "sell_bot"
 VI = re.compile(
@@ -20,15 +20,9 @@ VI = re.compile(
     re.IGNORECASE,
 )
 
-# Audited 2026-12-17: Vietnamese string fragments still hard-coded outside
-# i18n.py (admin/report/forecast screens, service notification events).
-HARDCODED_VI_BASELINE = {
-    "bot/handlers_phase1.py": 6,
-    "bot/handlers_phase2.py": 13,
-    "bot/handlers_phase3.py": 31,
-    "services/manual_reconciliation.py": 3,
-    "services/orders.py": 13,
-    "services/warranty.py": 4,
+ALLOWED_VI_FRAGMENTS = {
+    "bot/keyboards.py": 1,  # "Tiếng Việt" language-picker label
+    "services/common.py": 1,  # "đ" currency suffix in format_money
 }
 
 
@@ -58,17 +52,52 @@ def _vi_fragments(path: Path) -> int:
     return sum(
         1
         for node in ast.walk(tree)
-        if isinstance(node, ast.Constant)
-        and isinstance(node.value, str)
-        and VI.search(node.value)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and VI.search(node.value)
     )
 
 
-def test_no_new_hardcoded_vietnamese():
-    for relative, baseline in HARDCODED_VI_BASELINE.items():
-        count = _vi_fragments(SRC / relative)
-        assert count <= baseline, f"{relative}: {count} > baseline {baseline}"
-    # Customer-facing entry points stay fully translated (the language
-    # picker label "Tiếng Việt" in keyboards.py is intentional).
-    assert _vi_fragments(SRC / "bot/handlers.py") == 0
-    assert _vi_fragments(SRC / "bot/keyboards.py") == 1
+def test_no_hardcoded_vietnamese_outside_i18n():
+    for path in SRC.rglob("*.py"):
+        if path.name == "i18n.py":
+            continue
+        relative = str(path.relative_to(SRC))
+        allowed = ALLOWED_VI_FRAGMENTS.get(relative, 0)
+        count = _vi_fragments(path)
+        assert count <= allowed, f"{relative}: {count} hard-coded VI fragments > {allowed}"
+
+
+def test_no_hardcoded_usage_strings():
+    for path in (SRC / "bot").glob("handlers*.py"):
+        text = path.read_text()
+        # Command syntax goes through usage_generic/usage_* keys; docstrings
+        # describing usage are developer documentation, not user strings.
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith('"""') or stripped.startswith("#"):
+                continue
+            assert '"Usage:' not in line and "'Usage:" not in line, f"{path}: {line}"
+
+
+def test_notification_events_render_both_languages():
+    event = ShopEvent(
+        kind="new_order_wallet",
+        shop_id=1,
+        order_id=7,
+        params={"order": 7, "product": "Canva", "qty": 2, "total": "60.000đ"},
+    )
+    assert event.render("vi").startswith("Đơn mới #7")
+    assert event.render("en").startswith("New order #7")
+    low = ShopEvent(kind="low_stock", shop_id=1, params={"variant": 3, "available": 1})
+    assert "Sắp hết kho" in low.render("vi")
+    assert "Low stock" in low.render("en")
+    assert translate("usage_generic", "en", usage="/admin_x").startswith("Usage:")
+    assert translate("usage_generic", "vi", usage="/admin_x").startswith("Cú pháp:")
+
+
+def test_miniapp_dictionary_parity():
+    js = (SRC / "web" / "static" / "app.js").read_text()
+    assert "language_code" in js
+    vi_block = js.split("vi: {", 1)[1].split("},", 1)[0]
+    en_block = js.split("en: {", 1)[1].split("},", 1)[0]
+    key_pattern = re.compile(r"^\s*(\w+):", re.MULTILINE)
+    assert set(key_pattern.findall(vi_block)) == set(key_pattern.findall(en_block))
