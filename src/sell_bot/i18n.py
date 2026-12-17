@@ -452,6 +452,74 @@ STRINGS.update(
             "vi": "Cú pháp: /admin_sheet_sync [spreadsheet_id]",
             "en": "Usage: /admin_sheet_sync [spreadsheet_id]",
         },
+"plans_header": {"vi": "Gói dịch vụ:", "en": "Service plans:"},
+        "plan_line": {
+            "vi": "#{id} {name} — {price}/tháng — {state} — giới hạn: {limits}",
+            "en": "#{id} {name} — {price}/month — {state} — limits: {limits}",
+        },
+        "plan_active": {"vi": "đang bật", "en": "active"},
+        "plan_inactive": {"vi": "đã tắt", "en": "inactive"},
+        "plans_seeded": {
+            "vi": "Đã sẵn sàng {count} gói gợi ý (trial/starter/pro/business).",
+            "en": "{count} suggested plans ready (trial/starter/pro/business).",
+        },
+        "plan_updated": {"vi": "Đã cập nhật gói #{id} {name}.", "en": "Plan #{id} {name} updated."},
+        "shops_by_plan_header": {
+            "vi": "Shop dùng gói #{plan}: {count}",
+            "en": "Shops on plan #{plan}: {count}",
+        },
+        "shop_line": {
+            "vi": "#{id} {slug} — {status} — hết hạn {expires}",
+            "en": "#{id} {slug} — {status} — expires {expires}",
+        },
+        "expiring_header": {
+            "vi": "Shop sắp hết hạn trong {days} ngày: {count}",
+            "en": "Shops expiring within {days} days: {count}",
+        },
+        "shop_detail": {
+            "vi": "Shop #{id} {slug} ({name})\nTrạng thái: {status}, mở bán: {open}\nGói: {plan}, hết hạn {expires}\nKhách: {customers}, thành viên: {members}\nBot: {bot}, thanh toán: {payment}",
+            "en": "Shop #{id} {slug} ({name})\nStatus: {status}, open: {open}\nPlan: {plan}, expires {expires}\nCustomers: {customers}, members: {members}\nBot: {bot}, payment: {payment}",
+        },
+        "members_header": {"vi": "Thành viên shop:", "en": "Shop members:"},
+        "member_line": {"vi": "{telegram_id} — {role}", "en": "{telegram_id} — {role}"},
+        "member_added": {
+            "vi": "Đã thêm/cập nhật thành viên {telegram_id} ({role}).",
+            "en": "Member {telegram_id} added/updated ({role}).",
+        },
+        "member_removed": {
+            "vi": "Đã gỡ thành viên {telegram_id}.",
+            "en": "Member {telegram_id} removed.",
+        },
+        "customers_header": {"vi": "Khách hàng gần nhất:", "en": "Recent customers:"},
+        "customer_line": {
+            "vi": "#{id} {name} @{username} — {language}{blocked}",
+            "en": "#{id} {name} @{username} — {language}{blocked}",
+        },
+        "customer_blocked_suffix": {"vi": " — đã chặn", "en": " — blocked"},
+        "shop_config_summary": {
+            "vi": "Cấu hình shop #{id}:\nBot: {bot}\nThanh toán VCB: {payment} (ngân hàng {bank}, tài khoản {account})\nGoogle Sheets/Drive: {google}\nAPI key đang bật: {api_keys}, webhook đang bật: {webhooks}",
+            "en": "Shop #{id} config:\nBot: {bot}\nVCB payment: {payment} (bank {bank}, account {account})\nGoogle Sheets/Drive: {google}\nActive API keys: {api_keys}, active webhooks: {webhooks}",
+        },
+        "configured": {"vi": "đã cấu hình", "en": "configured"},
+        "not_configured": {"vi": "chưa cấu hình", "en": "not configured"},
+        "api_keys_header": {"vi": "API key của shop:", "en": "Shop API keys:"},
+        "api_key_line": {
+            "vi": "#{id} {name} {prefix}… — {state}",
+            "en": "#{id} {name} {prefix}… — {state}",
+        },
+        "api_key_revoked": {"vi": "Đã thu hồi API key #{id}.", "en": "API key #{id} revoked."},
+        "webhooks_header": {"vi": "Webhook của shop:", "en": "Shop webhooks:"},
+        "webhook_line": {"vi": "#{id} {url} — {state}", "en": "#{id} {url} — {state}"},
+        "webhook_disabled": {"vi": "Đã tắt webhook #{id}.", "en": "Webhook #{id} disabled."},
+        "empty_list": {"vi": "(trống)", "en": "(empty)"},
+        "usage_platform_plans": {
+            "vi": "Cú pháp: /platform_plans | /platform_seed_plans | /platform_plan_edit <plan_id> price <vnd> | limit <key> <value|none> | feature <name> <on|off> | active <on|off>",
+            "en": "Usage: /platform_plans | /platform_seed_plans | /platform_plan_edit <plan_id> price <vnd> | limit <key> <value|none> | feature <name> <on|off> | active <on|off>",
+        },
+        "usage_admin_members": {
+            "vi": "Cú pháp: /admin_members | /admin_member_add <telegram_id> [owner|staff] | /admin_member_remove <telegram_id>",
+            "en": "Usage: /admin_members | /admin_member_add <telegram_id> [owner|staff] | /admin_member_remove <telegram_id>",
+        },
         "usage_admin_drive_backup": {
             "vi": "Cú pháp: /admin_drive_backup [folder_id]",
             "en": "Usage: /admin_drive_backup [folder_id]",
