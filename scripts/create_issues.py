@@ -50,6 +50,9 @@ def parse_catalog() -> list[dict]:
         if match:
             phase = int(match.group(1))
             continue
+        if line.startswith("## Bổ sung sau GĐ3"):
+            phase = 3
+            continue
         row = re.match(r"\| (\d+) \| (.+?) \| (.+?) \| (P\d) \| (.+?) \|", line)
         if row and phase is not None:
             features.append(
@@ -65,14 +68,30 @@ def parse_catalog() -> list[dict]:
     return features
 
 
+def close_shipped(issue_number: int, feature_number: int) -> None:
+    api(
+        "POST",
+        f"/issues/{issue_number}/comments",
+        {
+            "body": (
+                f"Tính năng {feature_number} đã triển khai và kiểm thử trước khi "
+                "issue được tạo bổ sung (main 9f6cd25, Partner API + i18n + "
+                "Google Sheets/Drive). Đóng để khớp catalog 47 tính năng."
+            )
+        },
+    )
+    status, _ = api("PATCH", f"/issues/{issue_number}", {"state": "closed"})
+    print(f"closed shipped #{issue_number}: {status}")
+
+
 def main() -> int:
     if not TOKEN:
         print("GH_TOKEN is empty", file=sys.stderr)
         return 1
     features = parse_catalog()
     print(f"Catalog: {len(features)} features")
-    if len(features) != 44:
-        print("Expected 44 features, refusing to continue", file=sys.stderr)
+    if len(features) != 47:
+        print("Expected 47 features, refusing to continue", file=sys.stderr)
         return 1
 
     labels = {}
@@ -84,20 +103,31 @@ def main() -> int:
         status, _ = api("POST", "/labels", {"name": name, "color": color})
         print(f"label {name}: {status}")
 
-    existing, page = set(), 1
+    existing, page = {}, 1
     while True:
         status, issues = api("GET", f"/issues?state=all&per_page=100&page={page}")
         if status != 200 or not issues:
             break
-        existing.update(issue["title"] for issue in issues if "pull_request" not in issue)
+        existing.update(
+            {
+                issue["title"]: issue
+                for issue in issues
+                if "pull_request" not in issue
+            }
+        )
         page += 1
     print(f"Existing issues: {len(existing)}")
 
+    # Features 45-47 shipped before their issues existed; close on creation.
+    shipped = {45, 46, 47}
     created = skipped = 0
     for feature in features:
         title = f"{feature['number']} · {feature['title']}"
         if title in existing:
             skipped += 1
+            issue = existing[title]
+            if feature["number"] in shipped and issue["state"] == "open":
+                close_shipped(issue["number"], feature["number"])
             continue
         body = (
             f"{feature['description']}.\n\n"
@@ -124,6 +154,8 @@ def main() -> int:
         if status == 201:
             created += 1
             print(f"created #{result['number']}: {title}")
+            if feature["number"] in shipped:
+                close_shipped(result["number"], feature["number"])
         else:
             print(f"FAILED {status}: {title} {result}", file=sys.stderr)
             return 1

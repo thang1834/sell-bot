@@ -77,7 +77,7 @@ Nguồn duy nhất để tạo issue và GitHub Project. Đánh số ổn địn
 ## Quy ước tạo issue/Project
 
 - Mỗi tính năng là một issue riêng, tiêu đề mô tả đầy đủ kèm số thứ tự, ví dụ `18 · Đối soát VCB qua GAS của shop, chống xử lý trùng giao dịch ngân hàng`.
-- Project có view Tính năng (toàn bộ 44 mục từ đầu), Giai đoạn, Lệnh & màn hình, Bug; cột Nhóm/Giai đoạn/Ưu tiên/Status dùng badge màu.
+- Project có view Tính năng (toàn bộ 47 mục từ đầu), Giai đoạn, Lệnh & màn hình, Bug; cột Nhóm/Giai đoạn/Ưu tiên/Status dùng badge màu.
 - Tính năng chỉ đóng khi có kiểm thử tương ứng trong [kế hoạch kiểm thử](../05-quality-process/test-plan.md) và tài liệu liên quan đã cập nhật.
 
 ## Trạng thái triển khai
