@@ -33,7 +33,7 @@ mặt hàng bán sỉ riêng).
 
 ## Tạo đơn và idempotency
 
-Header `Idempotency-Key` **bắt buộc** (thiếu → `422`). Gửi lại cùng key trả
+Header `Idempotency-Key` **bắt buộc**, tối đa 150 ký tự (thiếu/quá dài → `422`). Body phải là JSON object; `productId`/`qty` phải là số nguyên dương trong miền lưu trữ. Gửi lại cùng key trả
 lại đúng đơn cũ (HTTP 200) mà không trừ tiền/giao hàng lần hai — partner cứ
 retry an toàn khi timeout. Đơn mới trả `201`.
 
@@ -82,7 +82,7 @@ thể hạ giá thêm và vẫn trừ suất flash như bán lẻ. `qty` phải 
 | 404 | `product_not_found` / `order_not_found` | Không có, hoặc đơn của partner khác |
 | 409 | `insufficient_stock` | Kho không đủ số lượng |
 | 409 | `insufficient_flash_sale_quantity` | Flash sale không còn đủ suất |
-| 422 | `missing_idempotency_key`, `invalid_product_id`, `invalid_qty`, `validation_error` | Thiếu key chống trùng, sai kiểu, dưới số lượng tối thiểu |
+| 422 | `missing_idempotency_key`, `invalid_idempotency_key`, `invalid_body`, `invalid_product_id`, `invalid_qty`, `validation_error` | Thiếu/quá dài key chống trùng, body không phải JSON object, sai kiểu, dưới số lượng tối thiểu |
 | 429 | `rate_limited` | Vượt giới hạn tần suất |
 
 ## Quản trị trong bot (chủ shop)
