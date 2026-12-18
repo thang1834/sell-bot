@@ -4,10 +4,15 @@ PostgreSQL is the source of truth. Sheets/Drive receive operational copies
 only: no stock contents, bot tokens or secrets are exported by default, and
 nothing is read back as primary data.
 
-Auth is a Google service account: the JSON key file stays on disk outside
-git (GOOGLE_SERVICE_ACCOUNT_FILE), a short-lived JWT is signed with
-cryptography and exchanged for an access token. REST calls go through an
-injectable transport so tests run against a mock, never a real account.
+Two auth routes. Preferred: OAuth refresh token of the shop's own Google
+account (GOOGLE_OAUTH_CLIENT_ID/SECRET/REFRESH_TOKEN) so created/backup
+files belong to that account. Fallback: a Google service account whose
+JSON key file stays on disk outside git (GOOGLE_SERVICE_ACCOUNT_FILE); a
+short-lived JWT is signed with cryptography and exchanged for an access
+token. A service account owns no Drive storage (quota 0), so it can sync
+sheets/folders shared with it but Drive backup uploads fail with 403.
+REST calls go through an injectable transport so tests run against a
+mock, never a real account.
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import aiohttp
 from cryptography.hazmat.primitives import hashes, serialization
@@ -97,19 +102,35 @@ class GoogleClient:
         credentials: dict | None = None,
         *,
         service_account_file: str = "",
+        oauth_client_id: str = "",
+        oauth_client_secret: str = "",
+        oauth_refresh_token: str = "",
         transport: Transport | None = None,
         access_token: str = "",
     ) -> None:
         self._credentials = credentials
         self._file = service_account_file
+        self._oauth_client_id = oauth_client_id
+        self._oauth_client_secret = oauth_client_secret
+        self._oauth_refresh_token = oauth_refresh_token
         self._transport = transport or _aiohttp_transport
         self._access_token = access_token
+
+    @property
+    def uses_oauth(self) -> bool:
+        """OAuth wins when fully configured; partial config falls back."""
+        return bool(
+            self._oauth_client_id
+            and self._oauth_client_secret
+            and self._oauth_refresh_token
+        )
 
     def _load_credentials(self) -> dict:
         if self._credentials is None:
             if not self._file:
                 raise GoogleSyncError(
-                    "GOOGLE_SERVICE_ACCOUNT_FILE is not configured on the platform"
+                    "Google auth is not configured: set GOOGLE_OAUTH_CLIENT_ID/"
+                    "SECRET/REFRESH_TOKEN or GOOGLE_SERVICE_ACCOUNT_FILE"
                 )
             path = Path(self._file)
             if not path.is_file():
@@ -120,17 +141,30 @@ class GoogleClient:
     async def _token(self) -> str:
         if self._access_token:
             return self._access_token
-        credentials = self._load_credentials()
-        assertion = build_service_account_jwt(credentials)
+        if self.uses_oauth:
+            body = urlencode(
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": self._oauth_client_id,
+                    "client_secret": self._oauth_client_secret,
+                    "refresh_token": self._oauth_refresh_token,
+                }
+            ).encode()
+        else:
+            credentials = self._load_credentials()
+            assertion = build_service_account_jwt(credentials)
+            body = urlencode(
+                {
+                    "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                    "assertion": assertion,
+                }
+            ).encode()
         status, payload = await self._transport(
             "POST",
             TOKEN_URL,
             {"Content-Type": "application/x-www-form-urlencoded"},
             None,
-            (
-                "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
-                f"&assertion={assertion}"
-            ).encode(),
+            body,
         )
         if status != 200 or not payload.get("access_token"):
             raise GoogleSyncError(f"Google token exchange failed (HTTP {status})")
@@ -243,7 +277,7 @@ class GoogleClient:
         }
 
     async def share_file(self, file_id: str, email: str, role: str = "writer") -> dict:
-        """Share a file/folder the service account owns with one user."""
+        """Share a file/folder the authenticated account owns with one user."""
         if role not in ("reader", "commenter", "writer"):
             raise GoogleSyncError(f"unsupported share role: {role}")
         return await self._call(
@@ -251,6 +285,16 @@ class GoogleClient:
             f"{DRIVE_BASE}/files/{file_id}/permissions?sendNotificationEmail=false",
             {"type": "user", "role": role, "emailAddress": email},
         )
+
+
+def google_client_from_settings(settings) -> GoogleClient:
+    """Build a client from platform settings (OAuth preferred)."""
+    return GoogleClient(
+        service_account_file=settings.google_service_account_file,
+        oauth_client_id=settings.google_oauth_client_id,
+        oauth_client_secret=settings.google_oauth_client_secret,
+        oauth_refresh_token=settings.google_oauth_refresh_token,
+    )
 
 
 class GoogleSyncService:

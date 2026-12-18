@@ -11,7 +11,7 @@ from sell_bot.db.repositories import CustomerRepository
 from sell_bot.i18n import translate
 from sell_bot.security.roles import resolve_actor
 from sell_bot.services.errors import DomainError
-from sell_bot.services.google_sync import GoogleClient, GoogleSyncService
+from sell_bot.services.google_sync import GoogleSyncService, google_client_from_settings
 
 router = Router(name="google")
 
@@ -35,7 +35,7 @@ def _service(session, shop_id, cipher, settings) -> GoogleSyncService:
         session,
         shop_id,
         cipher,
-        GoogleClient(service_account_file=settings.google_service_account_file),
+        google_client_from_settings(settings),
     )
 
 
