@@ -121,13 +121,16 @@ async def run_worker_loop(
                 settings=settings,
             )
             logger.info("reconciliation sweep: %s", stats)
-            if settings is not None and settings.google_service_account_file:
-                from sell_bot.services.google_sync import GoogleClient, sync_due_shops
+            if settings is not None and settings.google_configured:
+                from sell_bot.services.google_sync import (
+                    google_client_from_settings,
+                    sync_due_shops,
+                )
 
                 google_stats = await sync_due_shops(
                     session_factory,
                     cipher,
-                    GoogleClient(service_account_file=settings.google_service_account_file),
+                    google_client_from_settings(settings),
                     default_interval_minutes=settings.google_sync_interval_minutes,
                 )
                 if google_stats["due"]:

@@ -2,7 +2,7 @@
 
 import base64
 import json
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -230,3 +230,96 @@ async def test_create_workspace_api_error_and_bad_email(session_factory):
             await service.create_workspace(owner)
         with pytest.raises(GoogleSyncError, match="email"):
             await service.create_workspace(owner, "not-an-email")
+
+
+def _rsa_credentials():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    return {"client_email": "svc@example.iam.gserviceaccount.com", "private_key": pem}
+
+
+async def test_oauth_refresh_token_exchange_preferred_over_service_account():
+    mock = MockGoogle()
+    client = GoogleClient(
+        _rsa_credentials(),
+        oauth_client_id="cid",
+        oauth_client_secret="csecret",
+        oauth_refresh_token="rtoken",
+        transport=mock,
+    )
+    assert client.uses_oauth
+    assert await client._token() == "mock-token"
+    body = parse_qs(mock.calls[0][3].decode())
+    assert body["grant_type"] == ["refresh_token"]
+    assert body["client_id"] == ["cid"]
+    assert body["refresh_token"] == ["rtoken"]
+    assert "assertion" not in body
+
+
+async def test_partial_oauth_config_falls_back_to_service_account():
+    mock = MockGoogle()
+    client = GoogleClient(
+        _rsa_credentials(),
+        oauth_client_id="cid",
+        oauth_refresh_token="rtoken",  # secret missing -> not OAuth
+        transport=mock,
+    )
+    assert not client.uses_oauth
+    assert await client._token() == "mock-token"
+    body = parse_qs(mock.calls[0][3].decode())
+    assert body["grant_type"] == ["urn:ietf:params:oauth:grant-type:jwt-bearer"]
+    assert body["assertion"]
+
+
+def test_oauth_setup_script_helpers(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "google_oauth_setup", Path(__file__).parent.parent / "scripts/google_oauth_setup.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    url = module.build_consent_url("cid")
+    query = parse_qs(url.split("?", 1)[1])
+    assert query["access_type"] == ["offline"]
+    assert query["prompt"] == ["consent"]
+    assert "spreadsheets" in query["scope"][0] and "drive.file" in query["scope"][0]
+    assert module.extract_code("http://localhost/?code=abc123&scope=x") == "abc123"
+    assert module.extract_code("  bare-code ") == "bare-code"
+
+    seen = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b'{"refresh_token": "rt", "access_token": "at"}'
+
+    def fake_opener(request):
+        seen["body"] = parse_qs(request.data.decode())
+        return FakeResponse()
+
+    payload = module.exchange_code("cid", "csecret", "abc123", opener=fake_opener)
+    assert payload["refresh_token"] == "rt"
+    assert seen["body"]["grant_type"] == ["authorization_code"]
+
+    updated = module.update_env_text(
+        "A=1\nGOOGLE_OAUTH_CLIENT_ID=old\n",
+        module.env_lines("cid", "csecret", "rt"),
+    )
+    assert "GOOGLE_OAUTH_CLIENT_ID=cid" in updated
+    assert "GOOGLE_OAUTH_REFRESH_TOKEN=rt" in updated
+    assert "A=1" in updated
+
+    (tmp_path / ".gitignore").write_text(".env\n", encoding="utf-8")
+    assert module.env_file_is_gitignored(tmp_path / ".env")

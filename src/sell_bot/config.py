@@ -59,8 +59,14 @@ class Settings(BaseSettings):
     mini_app_base_url: str = ""
     public_api_rate_limit_per_minute: int = 120
     partner_api_rate_limit_per_minute: int = 60
-    # Google Sheets/Drive sync (optional; service-account JSON stays on disk,
-    # never in the database or chat).
+    # Google Sheets/Drive sync (optional). Two auth routes: OAuth of the
+    # shop's own Google account (preferred when all three values are set;
+    # backup files belong to that account, so no service-account quota
+    # limit) or a service-account JSON that stays on disk. Secrets never
+    # go in the database or chat.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_refresh_token: str = ""
     google_service_account_file: str = ""
     google_sync_interval_minutes: int = 0  # platform default; 0 = manual only
     google_drive_backup_keep: int = 7
@@ -140,6 +146,18 @@ class Settings(BaseSettings):
             if part:
                 ids.add(int(part))
         return frozenset(ids)
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return bool(
+            self.google_oauth_client_id
+            and self.google_oauth_client_secret
+            and self.google_oauth_refresh_token
+        )
+
+    @property
+    def google_configured(self) -> bool:
+        return self.google_oauth_configured or bool(self.google_service_account_file)
 
     @property
     def is_production(self) -> bool:
