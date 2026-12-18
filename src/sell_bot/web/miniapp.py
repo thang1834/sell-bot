@@ -35,9 +35,13 @@ from sell_bot.services.orders import OrderService
 from sell_bot.services.public_api import PublicApiService, authenticate_api_key
 from sell_bot.services.wallet import WalletService
 from sell_bot.web.partner_api import register_partner_routes
+from sell_bot.web.rate_limit import FixedWindowRateLimiter
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_INIT_DATA_AGE_SECONDS = 24 * 3600
+MAX_INIT_DATA_CLOCK_SKEW_SECONDS = 5 * 60
+_MAX_DB_ID = 2**63 - 1
+_MAX_QTY = 2**31 - 1
 
 
 def verify_init_data(init_data: str, bot_token: str, *, now: int | None = None) -> dict | None:
@@ -53,32 +57,27 @@ def verify_init_data(init_data: str, bot_token: str, *, now: int | None = None) 
     expected = hmac.new(secret, data_check.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, received_hash):
         return None
-    auth_date = int(pairs.get("auth_date", "0") or 0)
+    try:
+        auth_date = int(pairs.get("auth_date", "0") or 0)
+    except ValueError:
+        return None
     current = int(time.time()) if now is None else now
-    if auth_date <= 0 or current - auth_date > MAX_INIT_DATA_AGE_SECONDS:
+    if (
+        auth_date <= 0
+        or current - auth_date > MAX_INIT_DATA_AGE_SECONDS
+        or auth_date - current > MAX_INIT_DATA_CLOCK_SKEW_SECONDS
+    ):
         return None
     try:
         user = json.loads(pairs.get("user", "{}"))
     except json.JSONDecodeError:
         return None
-    return user if isinstance(user, dict) and user.get("id") else None
-
-
-class _RateLimiter:
-    """Small in-process fixed-window limiter for public API keys."""
-
-    def __init__(self, per_minute: int) -> None:
-        self._limit = max(1, per_minute)
-        self._windows: dict[str, tuple[int, int]] = {}
-
-    def allow(self, key: str) -> bool:
-        window = int(time.time()) // 60
-        current_window, count = self._windows.get(key, (window, 0))
-        if current_window != window:
-            current_window, count = window, 0
-        count += 1
-        self._windows[key] = (current_window, count)
-        return count <= self._limit
+    if not isinstance(user, dict):
+        return None
+    user_id = user.get("id")
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+        return None
+    return user
 
 
 def register_web_routes(
@@ -87,8 +86,8 @@ def register_web_routes(
     session_factory: async_sessionmaker[AsyncSession],
     cipher: SecretCipher,
 ) -> None:
-    limiter = _RateLimiter(settings.public_api_rate_limit_per_minute)
-    app[web.AppKey("sell_bot_limiter", _RateLimiter)] = limiter
+    limiter = FixedWindowRateLimiter(settings.public_api_rate_limit_per_minute)
+    app[web.AppKey("sell_bot_limiter", FixedWindowRateLimiter)] = limiter
 
     async def index(_request: web.Request) -> web.Response:
         return web.FileResponse(STATIC_DIR / "index.html")
@@ -116,20 +115,37 @@ def register_web_routes(
             customer, _created = await repo.get_or_create(
                 int(user["id"]),
                 display_name=" ".join(
-                    part for part in [user.get("first_name", ""), user.get("last_name", "")] if part
+                    part
+                    for part in [user.get("first_name", ""), user.get("last_name", "")]
+                    if isinstance(part, str) and part
                 ),
-                username=user.get("username"),
+                username=user.get("username") if isinstance(user.get("username"), str) else None,
                 default_language=settings.default_language,
             )
             await session.commit()
             return customer.id, customer.language
 
-    def shop_id_of(request: web.Request, body: dict | None = None) -> int:
-        raw = (body or {}).get("shop_id") or request.query.get("shop_id") or 0
-        return int(raw)
+    def shop_id_of(request: web.Request, body: dict | None = None) -> int | None:
+        raw = (body or {}).get("shop_id")
+        if raw is None or raw == "":
+            raw = request.query.get("shop_id")
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, int):
+            value = raw
+        elif isinstance(raw, str):
+            text = raw.strip()
+            if not (text.isascii() and text.isdigit() and len(text) <= 19):
+                return None
+            value = int(text)
+        else:
+            return None
+        return value if 0 < value <= _MAX_DB_ID else None
 
     async def miniapp_catalog(request: web.Request) -> web.Response:
         shop_id = shop_id_of(request)
+        if shop_id is None:
+            return web.json_response({"error": "invalid shop_id"}, status=400)
         customer_id, _language = await shop_customer(request, shop_id)
         if customer_id is None:
             return web.json_response({"error": "unauthorized"}, status=401)
@@ -166,8 +182,33 @@ def register_web_routes(
         )
 
     async def miniapp_order(request: web.Request) -> web.Response:
-        body = await request.json()
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "request body must be JSON"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "request body must be a JSON object"}, status=400)
         shop_id = shop_id_of(request, body)
+        variant_id = body.get("variant_id")
+        qty = body.get("qty", 1)
+        idempotency_key = body.get("idempotency_key")
+        promo_code = body.get("promo_code")
+        if shop_id is None:
+            return web.json_response({"error": "invalid shop_id"}, status=400)
+        if (
+            not isinstance(variant_id, int)
+            or isinstance(variant_id, bool)
+            or not 0 < variant_id <= _MAX_DB_ID
+        ):
+            return web.json_response({"error": "invalid variant_id"}, status=400)
+        if not isinstance(qty, int) or isinstance(qty, bool) or not 0 < qty <= _MAX_QTY:
+            return web.json_response({"error": "invalid qty"}, status=400)
+        if idempotency_key is not None and (
+            not isinstance(idempotency_key, str) or len(idempotency_key) > 150
+        ):
+            return web.json_response({"error": "invalid idempotency_key"}, status=400)
+        if promo_code is not None and not isinstance(promo_code, str):
+            return web.json_response({"error": "invalid promo_code"}, status=400)
         customer_id, _language = await shop_customer(request, shop_id)
         if customer_id is None:
             return web.json_response({"error": "unauthorized"}, status=401)
@@ -182,16 +223,15 @@ def register_web_routes(
             try:
                 result = await orders.buy_with_wallet(
                     customer_id,
-                    int(body["variant_id"]),
-                    int(body.get("qty", 1)),
-                    idempotency_key=str(
-                        body.get("idempotency_key")
-                        or f"miniapp:{customer_id}:{secrets.token_hex(8)}"
+                    variant_id,
+                    qty,
+                    idempotency_key=(
+                        idempotency_key or f"miniapp:{customer_id}:{secrets.token_hex(8)}"
                     ),
-                    promo_code=body.get("promo_code") or None,
+                    promo_code=promo_code or None,
                 )
                 await session.commit()
-            except (DomainError, KeyError, ValueError) as exc:
+            except DomainError as exc:
                 await session.rollback()
                 return web.json_response({"error": str(exc)}, status=400)
         return web.json_response(
@@ -206,7 +246,7 @@ def register_web_routes(
     async def api_auth(request: web.Request, scope: str):
         header = request.headers.get("Authorization", "")
         raw_key = header[7:].strip() if header.lower().startswith("bearer ") else ""
-        if not limiter.allow(raw_key[:20] or "anonymous"):
+        if not limiter.allow(raw_key or "anonymous"):
             return None, web.json_response({"error": "rate limited"}, status=429)
         async with session_factory() as session:
             key = await authenticate_api_key(session, raw_key, scope)
@@ -227,7 +267,10 @@ def register_web_routes(
         key, error = await api_auth(request, "orders:read")
         if error is not None:
             return error
-        limit = int(request.query.get("limit", "50"))
+        try:
+            limit = int(request.query.get("limit", "50"))
+        except ValueError:
+            return web.json_response({"error": "limit must be an integer"}, status=400)
         async with session_factory() as session:
             orders = await PublicApiService(session, key.shop_id, cipher).list_orders(limit=limit)
         return web.json_response({"shop_id": key.shop_id, "orders": orders})

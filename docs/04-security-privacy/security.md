@@ -19,7 +19,8 @@ Quyền kiểm tra ở service layer cho mọi thao tác, không dựa vào ẩn
 
 ## Chống lạm dụng
 
-- Rate-limit theo người dùng và theo shop cho: bấm kiểm tra thanh toán, tạo đơn, nhập mã giảm giá, broadcast, gọi endpoint GAS.
+- Rate-limit theo người dùng và theo shop cho: bấm kiểm tra thanh toán, tạo đơn, nhập mã giảm giá, broadcast, gọi endpoint GAS. Rate-limiter HTTP theo API key có trần số bucket, dọn cửa sổ hết hạn và chỉ giữ bản băm của khoá trong bộ nhớ để key rác không làm phình tiến trình.
+- Đầu vào web/API sai định dạng (body không phải JSON object, ID/số lượng/giới hạn phân trang sai kiểu hoặc vượt miền lưu trữ, khoá idempotency quá dài) bị từ chối bằng lỗi 4xx trước khi chạm logic nghiệp vụ.
 - Endpoint GAS ký HMAC + timestamp + nonce chống gọi giả/gọi lại; webhook Telegram kiểm tra secret.
 - Chặn khách theo shop; giới hạn số lượng mua theo biến thể; mã giảm giá giới hạn lượt dùng kiểm tra trong transaction.
 - Xác thực đầu vào hội thoại (số lượng, số tiền nạp tối thiểu/tối đa) ở server, không tin client.

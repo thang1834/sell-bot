@@ -4,6 +4,10 @@ Mọi thay đổi đáng kể của dự án ghi tại đây, mới nhất ở t
 
 ## Chưa phát hành
 
+### Đã sửa
+
+- 2026-12-18: Hardening bề mặt web/API: rate-limiter Partner API + API công khai dùng chung một implementation có trần số bucket, tự dọn cửa sổ hết hạn và băm khoá khi làm bucket (key rác duy nhất không làm phình bộ nhớ tiến trình, không giữ mảnh key thô); body JSON không phải object, `shop_id`/`variant_id`/`qty`/`limit` sai kiểu, ID vượt miền CSDL và `Idempotency-Key` quá 150 ký tự trả lỗi 4xx rõ ràng thay vì 500; Mini App từ chối `initData` có `auth_date` sai định dạng/tương lai quá lệch đồng hồ cho phép hoặc user id không phải số nguyên dương.
+
 ### Thêm mới
 
 - 2026-12-17: Bot tự tạo Google Sheets/Drive cho shop (`/admin_google_create [email] [force]`, chủ shop): service account tạo spreadsheet `Sell Bot - <tên shop>` + thư mục Drive `sell-bot-backup-<slug>`, lưu cấu hình, bật đồng bộ, chia sẻ cho email chủ shop quyền Editor; idempotent không tạo trùng trừ khi `force`; audit `google_workspace_created`; docs lưu ý quota Drive của service account.

@@ -6,8 +6,6 @@ returns the original order without debiting or delivering twice.
 
 from __future__ import annotations
 
-import time
-
 from aiohttp import web
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -26,21 +24,7 @@ from sell_bot.services.partner import (
     PartnerValidationError,
     authenticate_partner_key,
 )
-
-
-class _RateLimiter:
-    def __init__(self, per_minute: int) -> None:
-        self._limit = max(1, per_minute)
-        self._windows: dict[str, tuple[int, int]] = {}
-
-    def allow(self, key: str) -> bool:
-        window = int(time.time()) // 60
-        current_window, count = self._windows.get(key, (window, 0))
-        if current_window != window:
-            current_window, count = window, 0
-        count += 1
-        self._windows[key] = (current_window, count)
-        return count <= self._limit
+from sell_bot.web.rate_limit import FixedWindowRateLimiter
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
@@ -51,19 +35,27 @@ def _ok(data: object, status: int = 200) -> web.Response:
     return web.json_response({"success": True, "data": data}, status=status)
 
 
+_MAX_DB_ID = 2**63 - 1
+_MAX_QTY = 2**31 - 1
+
+
+def _valid_id(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value <= _MAX_DB_ID
+
+
 def register_partner_routes(
     app: web.Application,
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
     cipher: SecretCipher,
 ) -> None:
-    limiter = _RateLimiter(getattr(settings, "partner_api_rate_limit_per_minute", 60))
+    limiter = FixedWindowRateLimiter(getattr(settings, "partner_api_rate_limit_per_minute", 60))
 
     async def auth(request: web.Request):
         raw_key = request.headers.get("X-API-Key", "").strip()
         if not raw_key:
             return None, _error(401, "missing_api_key", "Missing API key")
-        if not limiter.allow(raw_key[:20]):
+        if not limiter.allow(raw_key):
             return None, _error(429, "rate_limited", "Rate limit exceeded")
         async with session_factory() as session:
             try:
@@ -95,6 +87,8 @@ def register_partner_routes(
             variant_id = int(request.match_info["id"])
         except ValueError:
             return _error(422, "invalid_product_id", "Invalid productId")
+        if not _valid_id(variant_id):
+            return _error(422, "invalid_product_id", "Invalid productId")
         async with session_factory() as session:
             try:
                 data = await service(session, result.partner.shop_id).get_product(variant_id)
@@ -118,15 +112,21 @@ def register_partner_routes(
         idempotency_key = request.headers.get("Idempotency-Key", "").strip()
         if not idempotency_key:
             return _error(422, "missing_idempotency_key", "Idempotency-Key header is required")
+        if len(idempotency_key) > 150:
+            return _error(
+                422, "invalid_idempotency_key", "Idempotency-Key must be at most 150 characters"
+            )
         try:
             body = await request.json()
         except Exception:
             return _error(422, "invalid_body", "Request body must be JSON")
+        if not isinstance(body, dict):
+            return _error(422, "invalid_body", "Request body must be a JSON object")
         product_id = body.get("productId")
         qty = body.get("qty")
-        if not isinstance(product_id, int) or isinstance(product_id, bool):
+        if not _valid_id(product_id):
             return _error(422, "invalid_product_id", "Invalid productId")
-        if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
+        if not isinstance(qty, int) or isinstance(qty, bool) or not 0 < qty <= _MAX_QTY:
             return _error(422, "invalid_qty", "Invalid qty")
         async with session_factory() as session:
             svc = service(session, result.partner.shop_id)
@@ -191,6 +191,8 @@ def register_partner_routes(
         try:
             order_id = int(request.match_info["orderId"])
         except ValueError:
+            return _error(422, "invalid_order_id", "Invalid orderId")
+        if not _valid_id(order_id):
             return _error(422, "invalid_order_id", "Invalid orderId")
         async with session_factory() as session:
             from sell_bot.db.models import Partner
