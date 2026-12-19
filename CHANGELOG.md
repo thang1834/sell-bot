@@ -4,6 +4,10 @@ Mọi thay đổi đáng kể của dự án ghi tại đây, mới nhất ở t
 
 ## Chưa phát hành
 
+### Tài liệu / bookkeeping
+
+- 2026-12-20: Bù bookkeeping: README bổ sung đường Google OAuth tài khoản shop cho đồng bộ Sheets/sao lưu Drive (PR #51) và kết quả kiểm chứng thật 19/12/2026; thêm workflow `auto-pr-merge.yml` tự mở PR từ branch `claude/*` và tự gộp khi CI xanh đúng head (không xoá branch). Tính đến 20/12/2026 repo ở trạng thái public (lúc tạo 16/12/2026 là Private). Không deploy production.
+
 ### Đã sửa
 
 - 2026-12-18: Hardening bề mặt web/API: rate-limiter Partner API + API công khai dùng chung một implementation có trần số bucket, tự dọn cửa sổ hết hạn và băm khoá khi làm bucket (key rác duy nhất không làm phình bộ nhớ tiến trình, không giữ mảnh key thô); body JSON không phải object, `shop_id`/`variant_id`/`qty`/`limit` sai kiểu, ID vượt miền CSDL và `Idempotency-Key` quá 150 ký tự trả lỗi 4xx rõ ràng thay vì 500; Mini App từ chối `initData` có `auth_date` sai định dạng/tương lai quá lệch đồng hồ cho phép hoặc user id không phải số nguyên dương.

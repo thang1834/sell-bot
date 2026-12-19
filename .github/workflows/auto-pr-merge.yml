@@ -1,0 +1,52 @@
+# Tự mở PR từ branch claude/* và tự gộp khi CI xanh đúng head.
+# Không xoá branch sau khi gộp. Tắt khẩn cấp: Actions -> workflow này -> Disable.
+name: Auto PR and merge
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  auto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create PR if missing
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          if ! gh pr view "${GITHUB_REF_NAME}" --json number >/dev/null 2>&1; then
+            TITLE=$(git log -1 --pretty=%s)
+            gh pr create --base main --head "${GITHUB_REF_NAME}" \
+              --title "${TITLE}" \
+              --body "Tự động mở PR từ branch ${GITHUB_REF_NAME}; tự gộp khi CI xanh đúng head, không xoá branch."
+          fi
+      - name: Bookkeeping issue comments (if script present)
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          if [ -f scripts/bookkeeping_issue_comments.py ]; then
+            python3 scripts/bookkeeping_issue_comments.py
+          else
+            echo "No bookkeeping comment script; skipping."
+          fi
+      - name: Merge when checks pass
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          STATE=pending
+          for i in $(seq 1 90); do
+            STATE=$(gh pr view "${GITHUB_REF_NAME}" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name != "auto")] | if length == 0 then "pending" elif all(.conclusion == "SUCCESS" or .conclusion == "SKIPPED" or .conclusion == "NEUTRAL") then "success" elif any(.conclusion == "FAILURE" or .conclusion == "CANCELLED" or .conclusion == "TIMED_OUT") then "failure" else "pending" end')
+            echo "checks: $STATE"
+            [ "$STATE" = success ] && break
+            [ "$STATE" = failure ] && exit 1
+            sleep 20
+          done
+          if [ "$STATE" != success ]; then
+            echo "CI chưa xanh sau thời gian chờ (state=$STATE); không gộp."
+            exit 1
+          fi
+          gh pr merge "${GITHUB_REF_NAME}" --merge
