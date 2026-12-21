@@ -20,9 +20,23 @@ jobs:
         run: |
           if ! gh pr view "${GITHUB_REF_NAME}" --json number >/dev/null 2>&1; then
             TITLE=$(git log -1 --pretty=%s)
+            BODY=$(git log -1 --pretty=%b)
+            if [ -z "$BODY" ]; then
+              BODY="Chưa có mô tả chi tiết trong commit; bổ sung mục đích, cách làm, thay đổi UI/API, test và lưu ý trước khi gộp."
+            fi
             gh pr create --base main --head "${GITHUB_REF_NAME}" \
               --title "${TITLE}" \
-              --body "Tự động mở PR từ branch ${GITHUB_REF_NAME}; tự gộp khi CI xanh đúng head, không xoá branch."
+              --body "## Mục đích
+            ${TITLE}
+
+            ## Cách làm / thay đổi
+            ${BODY}
+
+            ## Test
+            CI kiem-tra trên đúng head; tự gộp khi xanh, không xoá branch.
+
+            ## Lưu ý
+            Branch ${GITHUB_REF_NAME} -> main."
           fi
       - name: Bookkeeping issue comments (if script present)
         env:
