@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a defect with measurements and reproduction steps
+labels: ["bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and measurements
+      description: What happens, how often, exact error text, affected shop/version.
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: Suspected cause
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done criteria
+      description: How we verify the fix (test, live check, counts).
+    validations:
+      required: true
