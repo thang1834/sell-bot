@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose a feature with scope and done criteria
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / need
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: UI/API changes, data model impact, plan/feature-gate impact.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done criteria
+      description: Tests and live verification that prove it works.
+    validations:
+      required: true

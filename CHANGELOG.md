@@ -3,6 +3,7 @@
 Mọi thay đổi đáng kể của dự án ghi tại đây, mới nhất ở trên. Định dạng theo Keep a Changelog rút gọn; dự án chưa phát hành bản nào nên chưa có số phiên bản.
 
 ## Chưa phát hành
+- Repo standards: SECURITY.md, CONTRIBUTING.md, PR/issue templates, Dependabot (pip + GitHub Actions weekly).
 
 ### Tài liệu / bookkeeping
 
