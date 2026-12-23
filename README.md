@@ -33,4 +33,4 @@ Mục lục đầy đủ: [docs/README.md](docs/README.md). Nguyên tắc giao d
 
 ## Giấy phép
 
-MIT — xem [LICENSE](LICENSE).
+MITNC-1.0 (source-available, not OSI-approved; earlier releases keep old license) — xem [LICENSE](LICENSE).
